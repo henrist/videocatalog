@@ -134,8 +134,9 @@ export function editRange(range: Range, patch: (d: Details) => Partial<Details>,
         !next.date &&
         !next.hidden &&
         !next.favorite
-      edits.moments = edits.moments.filter((m) => m !== existing)
-      if (!empty) edits.moments.push(next)
+      if (empty) edits.moments = edits.moments.filter((m) => m !== existing)
+      else if (existing) edits.moments[edits.moments.indexOf(existing)] = next
+      else edits.moments.push(next)
       return edits
     },
     done,
@@ -159,7 +160,11 @@ export function joinWithPrevious(clip: Clip) {
 }
 
 export function splitAt(tape: Tape, time: number) {
-  return editTape(tape.id, (e) => ({ ...e, cuts_added: [...e.cuts_added, time] }), "Split here")
+  return editTape(
+    tape.id,
+    (e) => ({ ...e, cuts_added: [...new Set([...e.cuts_added, time])] }),
+    "Split here",
+  )
 }
 
 // What is playing: a list of clips and a place in it.

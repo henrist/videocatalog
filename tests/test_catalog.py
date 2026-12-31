@@ -137,6 +137,21 @@ def test_joining_near_the_start_of_a_tape(data):
     assert spans(load_tape(tape_dir)) == [(0, 40)]
 
 
+def test_a_join_near_the_start_stays_when_cuts_move(data):
+    path = data / "TAPE_01" / "splits.json"
+    splits = json.loads(path.read_text())
+    splits["segments"][0]["end"] = splits["segments"][1]["start"] = 0.2
+    path.write_text(json.dumps(splits))
+    save_edits(data / "TAPE_01", Edits(cuts_removed=[0.2]))
+    clock = [{"start": 0, "end": 60, "filmed": "2001-05-17T10:00:00"}]
+    (data / "TAPE_01" / "clock.json").write_text(json.dumps(clock))
+    cuts = [{"time": t, "score": 0.9} for t in (0.68, 10)]
+    (data / "TAPE_01" / "cuts.json").write_text(
+        json.dumps({"duration": 60, "cuts": cuts, "blank": []})
+    )
+    assert spans(load_tape(data / "TAPE_01")) == [(0, 10), (10, 60)]
+
+
 def test_old_edits_are_kept_when_clips_are_made_anew(data):
     tape_dir = data / "TAPE_01"
     legacy(data, clips={"TAPE_01_00h00m10s": {"description": "Trip"}})
