@@ -1,6 +1,7 @@
 """The catalog's HTTP API, plus the web app and media files."""
 
 import subprocess
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -91,6 +92,8 @@ def create_app(config: Config) -> FastAPI:
     transcripts = TranscriptIndex(config.data_dir)
     looks = LookIndex(config.data_dir)
     people = PeopleIndex(config.data_dir)
+    # Sorting the faces of many tapes takes a while, so have it ready before someone asks.
+    threading.Thread(target=people.groups, daemon=True).start()
 
     @app.get("/api/library")
     def get_library() -> list[Tape]:

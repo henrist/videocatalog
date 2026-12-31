@@ -60,7 +60,13 @@ function FaceGrid({
 export function People() {
   const groups = usePeople()
   const named = useNamed()
-  if (!groups) return <div className="page" aria-busy="true" />
+  if (!groups)
+    return (
+      <div className="page" aria-busy="true">
+        <h1>People</h1>
+        <p className="notice">Sorting the faces…</p>
+      </div>
+    )
   const unnamed = groups.filter((g) => !g.name)
   return (
     <div className="page">

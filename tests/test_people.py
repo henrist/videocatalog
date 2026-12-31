@@ -77,3 +77,23 @@ def test_corrections_stay_when_someone_else_is_named(index):
     index.reject("Kari", face)
     index.name("Ola", [FaceRef(tape="A", time=31, face=3)])
     assert "Kari" in (index.data_dir / "people.json").read_text()
+
+
+def test_a_named_face_can_be_rejected_after_it_was_read_anew(index):
+    index.name("Kari", [FaceRef(tape="A", time=1, face=0)])
+    path = index.data_dir / "A" / "faces.npz"
+    saved = dict(np.load(path))
+    saved["best"] += 0.8
+    np.savez(path, **saved)
+    groups = PeopleIndex(index.data_dir).reject("Kari", [FaceRef(tape="A", time=1.8, face=0)])
+    assert all(f.time != 1.8 for g in groups if g.name for f in g.faces if f.tape == "A")
+
+
+def test_those_on_many_tapes_come_before_those_seen_often_on_one(index):
+    path = index.data_dir / "B" / "faces.npz"
+    saved = dict(np.load(path))
+    many = [4] * 9 + [0, 1, 2, 3]  # the third person, nine times
+    saved = {k: v[many] for k, v in saved.items()}
+    saved["best"] = np.arange(len(many)) * 10.0
+    np.savez(path, **saved)
+    assert summary(index.groups()) == [(None, 5), (None, 4), (None, 9)]

@@ -72,29 +72,53 @@ def group_faces(vectors: np.ndarray, quality: np.ndarray, least: float) -> list[
     Two groups are as alike as their faces are on average. Comparing one average face with another
     would make large groups look alike, and turn siblings into one person.
     """
-    means = np.zeros((0, vectors.shape[1]), np.float32)
-    members: list[list[int]] = []
+    means = np.empty_like(vectors)
+    sizes = np.zeros(len(vectors))
+    owner = np.empty(len(vectors), int)
+    count = 0
     for i in np.argsort(-quality):
-        alike = means @ vectors[i]
-        if len(alike) and alike.max() >= least:
-            g = int(alike.argmax())
-            members[g].append(int(i))
-            means[g] += (vectors[i] - means[g]) / len(members[g])
-        else:
-            means = np.vstack([means, vectors[i]])
-            members.append([int(i)])
-    while len(members) > 1:
-        alike = means @ means.T
-        np.fill_diagonal(alike, -1)
-        a, b = np.unravel_index(alike.argmax(), alike.shape)
-        if alike[a, b] < least:
+        alike = means[:count] @ vectors[i]
+        g = int(alike.argmax()) if count else 0
+        if not count or alike[g] < least:
+            g = count
+            count += 1
+            means[g] = 0
+        sizes[g] += 1
+        means[g] += (vectors[i] - means[g]) / sizes[g]
+        owner[i] = g
+    means, sizes = means[:count], sizes[:count]
+
+    # Merging all pairs that are closest to each other gives the same groups as one pair at a time.
+    while len(means) > 1:
+        closest, alike = _closest(means)
+        every = np.arange(len(means))
+        a = every[(alike >= least) & (closest[closest] == every) & (every < closest)]
+        if not len(a):
             break
-        size_a, size_b = len(members[a]), len(members[b])
-        means[a] = (means[a] * size_a + means[b] * size_b) / (size_a + size_b)
-        members[a] += members[b]
-        del members[b]
-        means = np.delete(means, b, 0)
-    return [np.array(m) for m in sorted(members, key=len, reverse=True)]
+        b = closest[a]
+        total = sizes[a] + sizes[b]
+        means[a] = (means[a] * sizes[a, None] + means[b] * sizes[b, None]) / total[:, None]
+        sizes[a] = total
+        left = np.delete(every, b)
+        number = np.empty(len(every), int)
+        number[left] = np.arange(len(left))
+        number[b] = number[a]
+        owner, means, sizes = number[owner], means[left], sizes[left]
+    in_order = np.argsort(owner, kind="stable")
+    groups = np.split(in_order, np.cumsum(np.bincount(owner))[:-1])
+    return [np.array(g) for g in sorted(groups, key=len, reverse=True)]
+
+
+def _closest(means: np.ndarray, step: int = 4096) -> tuple[np.ndarray, np.ndarray]:
+    """For each group, which other group is most like it, and how much."""
+    closest, best = np.empty(len(means), int), np.empty(len(means), np.float32)
+    for start in range(0, len(means), step):
+        alike = means[start : start + step] @ means.T
+        rows = np.arange(len(alike))
+        alike[rows, start + rows] = -1
+        closest[start : start + step] = found = alike.argmax(1)
+        best[start : start + step] = alike[rows, found]
+    return closest, best
 
 
 @dataclass
@@ -102,6 +126,7 @@ class _Faces:
     sightings: list[Sighting]
     quality: np.ndarray
     vectors: np.ndarray
+    groups: list[np.ndarray]  # of faces clear enough to tell who it is
 
     def find(self, saved: list[SavedFace]) -> list[int]:
         """The numbers of remembered faces, for those that are still there."""
@@ -144,11 +169,17 @@ def _read_faces(data_dir: Path) -> _Faces:
         for i, ((start, end), time) in enumerate(places):
             tape = path.parent.name
             sightings.append(Sighting(tape=tape, start=start, end=end, time=time, face=i))
-    return _Faces(sightings, np.concatenate(quality), np.concatenate(vectors))
+    all_quality, all_vectors = np.concatenate(quality), np.concatenate(vectors)
+    clear = np.flatnonzero(all_quality >= MIN_QUALITY)
+    groups = group_faces(all_vectors[clear], all_quality[clear], SAME_GROUP)
+    return _Faces(sightings, all_quality, all_vectors, [clear[g] for g in groups])
 
 
 def sort_faces(faces: _Faces, known: People) -> list[Group]:
-    """Everyone with a name, then the largest groups without one."""
+    """Everyone with a name, then groups without one.
+
+    Those seen on many tapes come first. Someone seen a lot on one tape is often from television.
+    """
     count = len(faces.sightings)
     owner = np.full(count, -1)
     alike = np.full((len(known.people), count), -1, np.float32)
@@ -169,12 +200,11 @@ def sort_faces(faces: _Faces, known: People) -> list[Group]:
         return Group(name=name, maybe=maybe, faces=[faces.sightings[i] for i in best])
 
     named = [group(np.flatnonzero(owner == n), p.name) for n, p in enumerate(known.people)]
-    left = np.flatnonzero((owner == -1) & (faces.quality >= MIN_QUALITY))
     ignored = set(faces.find(known.ignored))
     unnamed = []
-    for members in group_faces(faces.vectors[left], faces.quality[left], SAME_GROUP):
-        found = left[members]
-        if len(found) < MIN_GROUP or ignored & set(found.tolist()):
+    for members in faces.groups:
+        found = members[owner[members] == -1]
+        if len(found) < MIN_GROUP or ignored & set(members.tolist()):
             continue
         maybe = None
         if len(alike):
@@ -182,6 +212,7 @@ def sort_faces(faces: _Faces, known: People) -> list[Group]:
             if closest.max() >= MAYBE_SAME:
                 maybe = known.people[int(closest.argmax())].name
         unnamed.append(group(found, None, maybe))
+    unnamed.sort(key=lambda g: (len({f.tape for f in g.faces}), len(g.faces)), reverse=True)
     return named + unnamed[:MAX_UNNAMED]
 
 
@@ -206,41 +237,50 @@ class PeopleIndex:
         with self._lock:
             return self._sorted()
 
-    def _sorted(self) -> list[Group]:
+    def _load(self) -> _Faces:
         files = self.data_dir.glob("*/faces.npz")
         stamp = tuple(sorted((str(f), f.stat().st_mtime_ns) for f in files))
         if self._faces is None or stamp != self._stamp:
             self._faces, self._stamp, self._groups = _read_faces(self.data_dir), stamp, None
+        return self._faces
+
+    def _sorted(self) -> list[Group]:
+        faces = self._load()
         if self._groups is None:
-            self._groups = sort_faces(self._faces, self._read())
+            self._groups = sort_faces(faces, self._read())
         return self._groups
 
     def _change(
         self, refs: list[FaceRef], change: Callable[[People, list[SavedFace]], None]
     ) -> list[Group]:
         with self._lock:
-            self._sorted()
-            assert self._faces
+            faces = self._load()
             people = self._read()
-            change(people, self._faces.remember(refs))
+            change(people, faces.remember(refs))
             tmp = self._path.with_suffix(".tmp")
             tmp.write_text(people.model_dump_json(indent=2))
             os.replace(tmp, self._path)
             self._groups = None
             return self._sorted()
 
+    def _without(self, saved: list[SavedFace], gone: list[SavedFace]) -> list[SavedFace]:
+        """Compared by who they are now, since a face read anew is not saved exactly alike."""
+        faces = self._load()
+        numbers = set(faces.find(gone))
+        return [f for f in saved if not numbers & set(faces.find([f]))]
+
     def name(self, name: str, refs: list[FaceRef]) -> list[Group]:
         """Say that these faces are this person, whoever they were before."""
 
         def change(known: People, faces: list[SavedFace]) -> None:
             for person in known.people:
-                person.faces = [f for f in person.faces if f not in faces]
+                person.faces = self._without(person.faces, faces)
             person = next((p for p in known.people if p.name == name), None)
             if not person:
                 person = Person(name=name)
                 known.people.append(person)
             person.faces += faces
-            person.not_faces = [f for f in person.not_faces if f not in faces]
+            person.not_faces = self._without(person.not_faces, faces)
             known.people = [p for p in known.people if p.faces or p.not_faces]
 
         return self._change(refs, change)
@@ -251,7 +291,7 @@ class PeopleIndex:
         def change(known: People, faces: list[SavedFace]) -> None:
             for person in known.people:
                 if person.name == name:
-                    person.faces = [f for f in person.faces if f not in faces]
+                    person.faces = self._without(person.faces, faces)
                     person.not_faces += [f for f in faces if f not in person.not_faces]
 
         return self._change(refs, change)
