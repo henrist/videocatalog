@@ -106,7 +106,7 @@ Each tape has a directory in the data directory:
 - `splits.json` - detected cuts, and the signals behind them
 - `edits.json` - names, tags, dates and corrected cuts. Everything is tied to time on the tape, so it survives new cuts. Earlier versions are kept in `history/`
 - `info.json` - optional: `label`, `format`, `date_from`, `date_to`, `duration`
-- `clock.json` - optional: when each stretch was filmed, from the camera's clock
+- `clock.json` - optional: when each stretch was filmed, from the camera's clock. Make it from a DV file with `python3 videocatalog/dvclock.py tape.avi clock.json`
 - `transcript.json` - optional: what is said, with times
 
 Older `user_edits.json` files are converted when first read, and never changed.

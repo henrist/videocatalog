@@ -33,6 +33,7 @@ Video processing pipeline that splits recordings at detected boundaries and serv
 
 - **cli.py**: Subcommand parsing (process, serve, preprocess, transcribe)
 - **detection.py**: Scene/black/audio detection, verification, find_cuts, detect_cuts
+- **dvclock.py**: Exact recording starts and dates from the clock in DV files (stdlib only, runs next to the files)
 - **splitting.py**: Split video at detected cut boundaries
 - **thumbnails.py**: Thumbnail and sprite generation
 - **transcription.py**: Whisper transcription
