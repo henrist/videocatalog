@@ -5,7 +5,6 @@ Uses only the standard library, so it can be run next to the files on a server:
 """
 
 import json
-import os
 import struct
 import sys
 from collections.abc import Iterator
@@ -21,23 +20,21 @@ PAUSE_SECS = 1.5  # the clock only shows whole seconds
 
 
 def frame_offsets(f: BinaryIO) -> Iterator[int]:
-    """Where each DV frame starts in an AVI file, including files over 2 GB."""
-    size = os.fstat(f.fileno()).st_size
-
-    def walk(pos: int, end: int) -> Iterator[int]:
-        while pos + 8 <= end:
-            f.seek(pos)
-            head = f.read(12)
-            if len(head) < 12:
-                return
-            tag, length = head[:4], struct.unpack("<I", head[4:8])[0]
-            if tag == b"RIFF" or (tag == b"LIST" and head[8:12] in (b"movi", b"rec ")):
-                yield from walk(pos + 12, min(pos + 8 + length, end))
-            elif tag[2:4] in (b"dc", b"db", b"__") and length == FRAME_BYTES:
-                yield pos + 8
-            pos += 8 + length + (length & 1)
-
-    yield from walk(0, size)
+    """Where each video frame starts in an AVI file, from its OpenDML index."""
+    f.seek(0)
+    head = f.read(65536)
+    at = head.find(b"indx")
+    while at >= 0:
+        _, _, _, parts, chunk = struct.unpack_from("<HBBI4s", head, at + 8)
+        if chunk[2:] in (b"db", b"dc"):
+            for part in range(parts):
+                f.seek(struct.unpack_from("<Q", head, at + 32 + part * 16)[0])
+                _, _, _, _, frames, _, base, _ = struct.unpack("<4sIHHI4sQI", f.read(32))
+                entries = f.read(frames * 8)
+                for frame in range(frames):
+                    yield base + struct.unpack_from("<I", entries, frame * 8)[0]
+            return
+        at = head.find(b"indx", at + 4)
 
 
 def _bcd(byte: int, mask: int) -> int:

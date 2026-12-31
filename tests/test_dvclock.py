@@ -1,6 +1,8 @@
+import io
+import struct
 from datetime import datetime, timedelta
 
-from videocatalog.dvclock import find_recordings, parse_clock
+from videocatalog.dvclock import find_recordings, frame_offsets, parse_clock
 
 T = datetime(2001, 5, 17, 12, 0, 0)
 
@@ -37,3 +39,14 @@ def test_parses_packs():
     blocks[248:253] = bytes([0x63, 0xFF, 0x30, 0x45, 0x18])
     assert parse_clock(bytes(blocks)) == datetime(1999, 5, 17, 18, 45, 30)
     assert parse_clock(b"\xff" * 480) is None
+
+
+def test_reads_frame_offsets_from_the_index():
+    head = bytearray(1000)
+    head[100:104] = b"indx"
+    head[108:120] = struct.pack("<HBBI4s", 4, 0, 0, 1, b"00db")
+    head[132:148] = struct.pack("<QII", 1000, 48, 2)
+    index = struct.pack("<4sIHHI4sQI", b"ix00", 40, 2, 256, 2, b"00db", 5_000_000_000, 0)
+    entries = struct.pack("<4I", 8, 144000, 152008, 144000)
+    f = io.BytesIO(bytes(head) + index + entries)
+    assert list(frame_offsets(f)) == [5_000_000_008, 5_000_152_008]
