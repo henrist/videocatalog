@@ -15,7 +15,7 @@ import { Button, go } from "./ui"
 import { DetailsSheet } from "./views/DetailsSheet"
 import { Events, Home } from "./views/Home"
 import { Player } from "./views/Player"
-import { EventPage, Search } from "./views/Search"
+import { EventPage, Search, Similar, ThemePage } from "./views/Search"
 import { TapePage, Tapes } from "./views/Tapes"
 import { Years } from "./views/Years"
 
@@ -79,6 +79,9 @@ export function App() {
     if (page === "tape") return <TapePage key={rest[0]} id={rest[0] ?? ""} onEdit={setEditing} />
     if (page === "events") return <Events />
     if (page === "event") return <EventPage id={rest.join("/")} onEdit={setEditing} />
+    if (page === "similar")
+      return <Similar key={route} tape={rest[0] ?? ""} time={Number(rest[1])} />
+    if (page === "theme") return <ThemePage name={rest[0] ?? ""} />
     if (page === "search")
       return <Search key={query?.replace(/&?q=[^&]*/, "")} params={new URLSearchParams(query)} />
     return <Home />

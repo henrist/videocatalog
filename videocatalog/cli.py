@@ -8,6 +8,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from .detection import detect_cuts
@@ -384,6 +385,26 @@ def cmd_analyze(args):
         print(f"[{i}/{len(todo)}] {name}: {found} cuts", flush=True)
 
 
+def cmd_look(args):
+    """Make the pictures of whole tapes searchable."""
+    from .catalog import load_tape
+    from .looks import look
+    from .pictures import read_picture
+
+    data_dir = args.data_dir or args.output_dir
+    names = args.tapes or sorted(p.name for p in data_dir.iterdir() if p.is_dir())
+    for name in names:
+        target = data_dir / name
+        if (target / "looks.npz").exists() and not args.force:
+            continue
+        tape = load_tape(target)
+        if not tape:
+            continue
+        clips_dir = args.output_dir / name
+        count = look(partial(read_picture, target, clips_dir), tape.duration, target)
+        print(f"{name}: {count} pictures", flush=True)
+
+
 def cmd_transcribe(args):
     """Write down what is said on whole tapes."""
     data_dir = args.data_dir or args.output_dir
@@ -551,12 +572,14 @@ def main():
     for name, func, about in (
         ("analyze", cmd_analyze, "Find cuts and save pictures for whole tapes"),
         ("transcribe", cmd_transcribe, "Write down what is said on whole tapes"),
+        ("look", cmd_look, "Make the pictures of whole tapes searchable"),
     ):
         p_tapes = subparsers.add_parser(name, help=about)
         p_tapes.add_argument("tapes", nargs="*", help="Names of tapes (default: all new)")
-        p_tapes.add_argument(
-            "--tapes-dir", type=Path, required=True, help="Directory with one MP4 per tape"
-        )
+        if func is not cmd_look:
+            p_tapes.add_argument(
+                "--tapes-dir", type=Path, required=True, help="Directory with one MP4 per tape"
+            )
         p_tapes.add_argument(
             "--output-dir",
             type=Path,

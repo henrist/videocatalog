@@ -231,11 +231,19 @@ nav.main [aria-current] .icon {
   overflow: hidden;
   background: #000;
 }
-.hero video {
+.hero video,
+.hero .frames {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  aspect-ratio: auto;
   object-fit: cover;
-  display: block;
+}
+.hero .frames {
+  background: none;
+  filter: blur(8px);
+  transform: scale(1.05);
 }
 .hero::after {
   content: "";
@@ -368,12 +376,15 @@ nav.main [aria-current] .icon {
   line-height: 1.35;
 }
 .caption b {
+  flex: 0 1 auto;
+  min-width: 0;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .caption span {
+  flex: none;
   color: var(--soft);
   white-space: nowrap;
 }
@@ -412,6 +423,42 @@ nav.main [aria-current] .icon {
 }
 .event:hover .collage {
   box-shadow: 0 0 0 2px var(--ink);
+}
+
+.theme {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  color: #fff;
+}
+.theme::after {
+  content: "";
+  position: absolute;
+  inset: 40% 0 0;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
+}
+.theme > b,
+.theme > small {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+}
+.theme > b {
+  bottom: 28px;
+  font-size: 18px;
+}
+.theme > small {
+  bottom: 10px;
+}
+.like {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.like .frames {
+  width: 150px;
+  flex: none;
+  border-radius: var(--radius);
 }
 
 /* Tags */
@@ -672,6 +719,15 @@ textarea::placeholder {
 }
 .quote .frames {
   border-radius: 8px;
+}
+.quote small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quote > span {
+  min-width: 0;
 }
 .quote q {
   display: -webkit-box;

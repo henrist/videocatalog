@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react"
 import { formatHours, yearOf } from "../dates"
 import { Icon } from "../icons"
+import { toScenes, useList } from "../looks"
 import { shuffled, tapeTitle, totalLength, watchable } from "../model"
 import { play, useLibrary } from "../store"
 import type { Clip } from "../types"
-import { Button, ClipCard, EventCard, go, Row, TagLink } from "../ui"
+import { Button, ClipCard, EventCard, Frames, go, Row, TagLink } from "../ui"
 import { loadSeen } from "../watched"
+import type { Theme } from "./Search"
 import { YearBars } from "./Years"
 
 export const caption = (c: Clip) => c.title ?? (c.tags.join(", ") || tapeTitle(c.tape))
@@ -21,6 +23,7 @@ function Hero({ pool }: { pool: Clip[] }) {
     : `/media/tapes/${clip.tape.id}.mp4#t=${middle.toFixed(1)}`
   return (
     <section className="hero">
+      <Frames clip={clip} at={(middle - clip.start) / (clip.end - clip.start)} scrub={false} />
       <video key={clip.key} src={src} autoPlay muted loop playsInline />
       <div className="hero-text">
         <h1>{clip.when ? clip.when.text : tapeTitle(clip.tape)}</h1>
@@ -51,6 +54,33 @@ function seasonal(clips: Clip[]) {
     .map((x) => x.c)
 }
 
+function Themes() {
+  const lib = useLibrary()
+  const { list } = useList<Theme>("/api/themes")
+  const themes = useMemo(() => {
+    const covers = new Set<string>()
+    return list.flatMap(({ name, hits }) => {
+      const scenes = toScenes(lib, hits)
+      const cover = scenes.find((s) => !covers.has(s.clip.key))
+      if (scenes.length < 4 || !cover) return []
+      covers.add(cover.clip.key)
+      return [{ name, count: scenes.length, ...cover }]
+    })
+  }, [list, lib])
+  if (!themes.length) return null
+  return (
+    <Row title="What there is to see">
+      {themes.map(({ name, count, clip, time }) => (
+        <a key={name} className="theme" href={`/theme/${encodeURIComponent(name)}`} onClick={go}>
+          <Frames clip={clip} at={(time - clip.start) / (clip.end - clip.start)} scrub={false} />
+          <b>{name}</b>
+          <small>{count} clips</small>
+        </a>
+      ))}
+    </Row>
+  )
+}
+
 export function Home() {
   const lib = useLibrary()
   const good = useMemo(() => watchable(lib.visible), [lib.visible])
@@ -77,6 +107,7 @@ export function Home() {
         </header>
         <YearBars />
       </section>
+      <Themes />
       {season.length > 3 && <Row title="This time of year">{row(season, "This time of year")}</Row>}
       {events.length > 0 && (
         <Row

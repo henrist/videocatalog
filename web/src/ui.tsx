@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { formatHours, formatLength } from "./dates"
 import { Icon, type IconName } from "./icons"
+import type { Scene } from "./looks"
 import { totalLength } from "./model"
 import { navigate, play } from "./store"
 import type { Clip, Event, Tape } from "./types"
@@ -50,11 +51,13 @@ export function Frames({
 
 export function ClipCard({
   clip,
+  at,
   onOpen,
   selected,
   caption,
 }: {
   clip: Clip
+  at?: number
   onOpen: () => void
   selected?: boolean
   caption?: ReactNode
@@ -67,7 +70,7 @@ export function ClipCard({
       onClick={onOpen}
       aria-label={`${label || "Clip"}, ${formatLength(clip.end - clip.start)}`}
     >
-      <Frames clip={clip} />
+      <Frames clip={clip} at={at} />
       <span className="length">{formatLength(clip.end - clip.start)}</span>
       {clip.favorite && (
         <span className="fav">
@@ -81,6 +84,46 @@ export function ClipCard({
         </span>
       )}
     </button>
+  )
+}
+
+/** Clips found by how they look, each shown and played from the place that matched. */
+export function Scenes({
+  title,
+  scenes,
+  name,
+  big = false,
+}: {
+  title?: string
+  scenes: Scene[]
+  name: string
+  big?: boolean
+}) {
+  const [limit, setLimit] = useState(24)
+  const clips = scenes.map((s) => s.clip)
+  const Heading = big ? "h1" : "h2"
+  return (
+    <section className="block">
+      <div className="title-row">
+        {title && <Heading>{title}</Heading>}
+        <div className="actions">
+          <Button primary={big} icon="play" onClick={() => play(clips, 0, name)}>
+            Play all
+          </Button>
+        </div>
+      </div>
+      <div className="grid">
+        {scenes.slice(0, limit).map(({ clip, time }, i) => (
+          <ClipCard
+            key={clip.key}
+            clip={clip}
+            at={(time - clip.start) / (clip.end - clip.start)}
+            onOpen={() => play(clips, i, name, Math.max(clip.start, time - 2))}
+          />
+        ))}
+      </div>
+      {scenes.length > limit && <Button onClick={() => setLimit(limit + 48)}>Show more</Button>}
+    </section>
   )
 }
 

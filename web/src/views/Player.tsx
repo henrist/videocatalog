@@ -152,6 +152,10 @@ export function Player({
     editRange(clipRange(clip), () => ({ hidden }), "Hidden")
     if (next) goTo(playing.index + 1)
   }
+  const alike = () => {
+    stop()
+    navigate(`/similar/${clip.tape.id}/${time.toFixed(1)}`)
+  }
   const send = () => share(clipRange(clip), caption(clip), clip.file)
   const join = () => clip.index > 0 && joinWithPrevious(clip)
   const split = () => time > clip.start + 0.3 && time < clip.end - 0.3 && splitAt(clip.tape, time)
@@ -171,6 +175,7 @@ export function Player({
     j: join,
     x: split,
     d: send,
+    r: alike,
     c: () => setCaptions(!captions),
     m: () => {
       if (video.current) video.current.muted = !video.current.muted
@@ -253,7 +258,6 @@ export function Player({
       )}
       {!media && <p className="notice">This part of the tape has no video file yet.</p>}
       {[0, 1].map((slot) => (
-        // biome-ignore lint/a11y/useKeyWithClickEvents: the space bar does the same
         <video
           key={slot}
           ref={(el) => {
@@ -338,6 +342,7 @@ export function Player({
           {tool("hide", "Hide", "h", () => hide("other"))}
           {clip.index > 0 && tool("join", "Join with previous", "j", join)}
           {tool("cut", "Cut here", "x", split)}
+          {tool("alike", "More like this", "r", alike)}
           {tool("share", "Send", "d", send)}
           {clip.tape.transcript &&
             tool("words", "Captions", "c", () => setCaptions(!captions), captions)}
@@ -397,6 +402,7 @@ export function Player({
               ["J", "Join with the clip before"],
               ["X", "Cut here"],
               ["D", "Send or download"],
+              ["R", "More like this"],
               ["C / M / F", "Captions / mute / full screen"],
               ["Esc", "Close"],
             ].map(([k, v]) => (

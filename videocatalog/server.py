@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from .catalog import Tape, load_tape
 from .edits import Edits, StaleEditsError, save_edits
+from .looks import LookIndex
 from .pictures import read_picture
 from .search import TranscriptIndex
 
@@ -81,6 +82,7 @@ def create_app(config: Config) -> FastAPI:
     app.add_middleware(GZipMiddleware, minimum_size=2000)  # ty: ignore[invalid-argument-type]
     library = Library(config)
     transcripts = TranscriptIndex(config.data_dir)
+    looks = LookIndex(config.data_dir)
 
     @app.get("/api/library")
     def get_library() -> list[Tape]:
@@ -107,6 +109,18 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/api/search")
     def search(q: str = Query(min_length=2, max_length=200)) -> list[dict]:
         return transcripts.search(q)
+
+    @app.get("/api/looks")
+    def search_looks(q: str = Query(min_length=2, max_length=200)) -> list[dict]:
+        return looks.search(q)
+
+    @app.get("/api/similar/{tape_id}")
+    def similar(tape_id: str, time: float) -> list[dict]:
+        return looks.similar(tape_id, time)
+
+    @app.get("/api/themes")
+    def themes() -> list[dict]:
+        return looks.themes()
 
     @app.post("/api/export")
     def export(req: ExportRequest) -> Response:

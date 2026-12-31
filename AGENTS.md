@@ -21,7 +21,7 @@ pnpm --dir web dev                         # Web app with live reload, needs ser
 Always run before committing:
 
 ```bash
-uv run ruff format . && uv run ruff check . && uv run ty check && uv run pytest tests/test_catalog.py
+uv run ruff format . && uv run ruff check . && uv run ty check && uv run pytest --ignore tests/test_scene_splits.py
 pnpm --dir web check   # after changes in web/
 ```
 
@@ -46,6 +46,7 @@ Video processing pipeline that splits recordings at detected boundaries and serv
 - **edits.py**: Hand-made edits per tape, tied to time rather than clips. Also converts the old format
 - **catalog.py**: Combines detected cuts, edits and known dates into the library
 - **search.py**: Search in transcripts
+- **looks.py**: Search in what pictures show (SigLIP 2), scenes that look alike, and the themes on the home page
 - **server.py**: FastAPI: library, edits, search, export and media. Serves the built web app
 - **web/**: The app (React, TypeScript, Vite). `model.ts` derives everything browsable from the library, `store.ts` holds state and saves edits
 - **models.py**: Pydantic models for all data structures (clips, metadata, user edits, cut candidates)

@@ -1,6 +1,6 @@
 """What is said on a tape, with times. Uses Nordlyd, the National Library of Norway's speech model.
 
-Needs the `transcribe` extra: uv sync --extra transcribe
+Needs the `ai` extra: uv sync --extra ai
 """
 
 import json

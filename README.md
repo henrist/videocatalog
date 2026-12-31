@@ -51,8 +51,9 @@ uv run videocatalog preprocess /path/to/dv --target-dir /path/to/mp4
 # Find cuts and save pictures for whole tapes
 uv run videocatalog analyze --tapes-dir /path/to/mp4
 
-# Write down what is said on every tape
-uv sync --extra transcribe
+# Write down what is said, and make the pictures searchable
+uv sync --extra ai
+uv run videocatalog look
 uv run videocatalog transcribe --tapes-dir /path/to/mp4
 
 # Build the web app (once, and after changes in web/)
@@ -100,6 +101,11 @@ Clip files stay as they are. Clips whose cuts moved are played from the whole ta
 
 Speech is Norwegian: it uses [Nordlyd](https://huggingface.co/NbAiLab/nordlyd-asr-qwen1.7b-dec26preview) from the National Library of Norway (a preview release, 4 GB download). A GPU or an Apple Silicon Mac is recommended.
 
+**`look [TAPES...]`** - Make what the pictures show searchable, in any language
+- `--output-dir`, `--data-dir`, `--force` - as for `transcribe`
+
+Use it after `analyze`. The words you search for are read by the server, which downloads a 0.8 GB model the first time.
+
 ## Docker
 
 ```bash
@@ -119,6 +125,7 @@ Each tape has a directory in the data directory:
 - `info.json` - optional: `label`, `format`, `date_from`, `date_to`, `duration`
 - `clock.json` - optional: when each stretch was filmed, from the camera's clock. Make it from a DV file with `python3 videocatalog/dvclock.py tape.avi clock.json`
 - `transcript.json` - optional: what is said, with times
+- `looks.npz` - optional: what the pictures show, for search
 
 Older `user_edits.json` files are converted when first read, and never changed.
 
