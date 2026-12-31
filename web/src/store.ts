@@ -47,13 +47,29 @@ export function notify(text: string, undo?: () => void) {
 
 function replaceTape(tape: Tape) {
   const current = library.get()
-  if (current)
-    library.set(
-      buildLibrary(
-        current.tapes.map((t) => (t.id === tape.id ? tape : t)),
-        current,
-      ),
-    )
+  if (!current) return
+  const next = buildLibrary(
+    current.tapes.map((t) => (t.id === tape.id ? tape : t)),
+    current,
+  )
+  library.set(next)
+  requeue(next.byTape.get(tape.id) ?? [])
+}
+
+/** Put clips that were just cut or joined in place of the ones that were waiting to play. */
+function requeue(fresh: Clip[]) {
+  const p = playing.get()
+  const here = p?.clips[p.index]
+  const same = (c: Clip) =>
+    c.tape.id !== fresh[0]?.tape.id || fresh.some((f) => f.start === c.start && f.end === c.end)
+  if (!p || !here || p.clips.every(same)) return
+  const clips = p.clips.flatMap((c) =>
+    same(c) ? c : fresh.filter((f) => f.start < c.end - 0.01 && f.end > c.start + 0.01),
+  )
+  const unique = [...new Map(clips.map((c) => [c.key, c])).values()]
+  const at = playhead.time
+  const index = unique.findIndex((c) => c.tape.id === here.tape.id && c.start <= at && at < c.end)
+  if (index >= 0) playing.set({ ...p, clips: unique, index, at })
 }
 
 const currentTape = (id: string) => library.get()?.tapes.find((t) => t.id === id)
@@ -73,17 +89,22 @@ export function editTape(tapeId: string, change: (edits: Edits) => Edits, done?:
       body: JSON.stringify(edits),
     }).catch(() => null)
     if (res?.ok) {
-      replaceTape(await res.json())
-      if (done)
-        notify(done, () => editTape(tapeId, (now) => ({ ...before, rev: now.rev }), "Undone"))
-      // Undo brings back everything from before its change, so it must not outlive the next one.
+      const saved: Tape = await res.json()
+      replaceTape(saved)
+      const { rev } = saved.edits
+      // Undo brings back everything from before its change, so it must not undo later ones too.
+      const undo = () =>
+        currentTape(tapeId)?.edits.rev === rev
+          ? editTape(tapeId, () => ({ ...before, rev }), "Undone")
+          : notify("There are newer changes, so this can no longer be undone.")
+      if (done) notify(done, undo)
       else if (toast.get()?.undo) toast.set(null)
     } else if (res?.status === 409) {
       replaceTape(await (await fetch(`/api/tapes/${tapeId}`)).json())
       notify("Changed on another device. Showing the latest, please try again.")
     } else notify("Could not save. Check the connection and try again.")
   }
-  queue = queue.then(run)
+  queue = queue.then(run).catch(() => notify("Lost the connection. Reload to see what was saved."))
   return queue
 }
 
@@ -148,6 +169,8 @@ export interface Playing {
   short?: boolean
 }
 const playing = createStore<Playing | null>(null)
+/** Where the player is on the tape right now. */
+export const playhead = { time: 0 }
 export const usePlaying = () => useStore(playing)
 export function play(clips: Clip[], index = 0, name = "", at?: number) {
   if (clips.length) playing.set({ clips, index, name, at })

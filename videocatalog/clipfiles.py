@@ -1,5 +1,6 @@
 """One MP4 for any stretch of a tape. Made once, and used by the app and for sending to others."""
 
+import hashlib
 import subprocess
 import tempfile
 from pathlib import Path
@@ -17,15 +18,24 @@ def clip_name(tape: str, start: float, end: float) -> str:
     return f"{tape}_{_stamp(start)}-{_stamp(end)}.mp4"
 
 
-def make_clip(video: Path, tape_dir: Path, start: float, end: float) -> Path:
-    """The file for a stretch of tape, in the clips directory of the tape."""
-    target = tape_dir / CLIPS_DIR / clip_name(tape_dir.name, start, end)
+def make_clip(video: Path, tape_dir: Path, parts: list[tuple[float, float]]) -> Path:
+    """The file for one or more stretches of a tape, in the clips directory of the tape."""
+    name = clip_name(tape_dir.name, parts[0][0], parts[-1][1])
+    if len(parts) > 1:
+        digest = hashlib.sha256(repr(parts).encode()).hexdigest()[:8]
+        name = name.replace(".mp4", f"_{digest}.mp4")
+    target = tape_dir / CLIPS_DIR / name
     if target.exists():
         return target
     target.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=tape_dir) as tmp:
         out = Path(tmp) / "clip.mp4"
-        cmd = ["ffmpeg", "-v", "error", "-ss", str(start), "-i", str(video), "-t", str(end - start)]
+        cmd = ["ffmpeg", "-v", "error"]
+        for start, end in parts:
+            cmd += ["-ss", str(start), "-t", str(end - start), "-i", str(video)]
+        if len(parts) > 1:
+            streams = "".join(f"[{i}:v:0][{i}:a:0]" for i in range(len(parts)))
+            cmd += ["-filter_complex", f"{streams}concat=n={len(parts)}:v=1:a=1"]
         cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "21", "-pix_fmt", "yuv420p"]
         cmd += ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
         subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)

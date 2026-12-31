@@ -89,6 +89,12 @@ def save_edits(tape_dir: Path, edits: Edits) -> Edits:
         return saved
 
 
+def keep_legacy(tape_dir: Path) -> None:
+    """Convert old edits for good. Call this before the clip files they refer to change."""
+    if (tape_dir / LEGACY_FILE).exists() and not (tape_dir / EDITS_FILE).exists():
+        save_edits(tape_dir, load_edits(tape_dir))
+
+
 HIDDEN_TAGS: dict[str, HiddenReason] = {"Skjul: TV": "tv", "Skjul: Støy": "noise"}
 
 

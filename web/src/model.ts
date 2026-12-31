@@ -13,8 +13,11 @@ export const emptyDetails: Details = {
 
 const SAME = 0.5
 const covers = (m: Moment, a: number, b: number) => m.start <= (a + b) / 2 && (a + b) / 2 < m.end
-export const sameRange = (m: Moment, a: number, b: number) =>
-  Math.abs(m.start - a) <= SAME && Math.abs(m.end - b) <= SAME
+/** New cuts may move a clip slightly. Short clips have less room, or they would match the next. */
+export const sameRange = (m: Moment, a: number, b: number) => {
+  const room = Math.min(SAME, (b - a) / 4)
+  return Math.abs(m.start - a) <= room && Math.abs(m.end - b) <= room
+}
 
 function clipWhen(tape: Tape, moments: Moment[], start: number, end: number): When | null {
   const dated = moments.find((m) => m.date)

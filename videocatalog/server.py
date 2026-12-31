@@ -81,8 +81,7 @@ class FacesRequest(BaseModel):
 
 class ExportRequest(BaseModel):
     tape: str
-    start: float = Field(ge=0)
-    end: float
+    parts: list[tuple[float, float]] = Field(min_length=1, max_length=50)
 
 
 def create_app(config: Config) -> FastAPI:
@@ -148,14 +147,14 @@ def create_app(config: Config) -> FastAPI:
 
     @app.post("/api/export")
     def export(req: ExportRequest) -> Response:
-        """One MP4 for any stretch of tape, for sending to others."""
+        """One MP4 for any stretches of a tape, for sending to others."""
         library.get(req.tape)
         source = library.videos.get(req.tape)
-        length = req.end - req.start
-        if not source or not 0 < length <= MAX_EXPORT_SECS:
+        ordered = all(0 <= a < b for a, b in req.parts)
+        if not source or not ordered or sum(b - a for a, b in req.parts) > MAX_EXPORT_SECS:
             raise HTTPException(400, "Cannot export this stretch")
         try:
-            path = make_clip(source, config.data_dir / req.tape, req.start, req.end)
+            path = make_clip(source, config.data_dir / req.tape, req.parts)
         except subprocess.CalledProcessError:
             raise HTTPException(500, "Export failed") from None
         return FileResponse(path, media_type="video/mp4", filename=path.name)

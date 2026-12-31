@@ -1,15 +1,30 @@
-import { notify, type Range } from "./store"
+import { notify } from "./store"
 import type { Clip } from "./types"
 
-/** Hand a stretch of tape to the share menu, or save it as a file. */
-export async function share(range: Range, name: string, readyFile?: Clip["file"]) {
+/** Clips that follow each other become one stretch. */
+function stretches(clips: Clip[]): [number, number][] {
+  const parts: [number, number][] = []
+  for (const { start, end } of clips) {
+    const last = parts.at(-1)
+    if (last && Math.abs(last[1] - start) < 0.01) last[1] = end
+    else parts.push([start, end])
+  }
+  return parts
+}
+
+/** Hand clips from one tape to the share menu, or save them as one file. */
+export async function share(clips: Clip[], name: string) {
+  const [first] = clips
+  if (!first) return
+  const readyFile = clips.length === 1 && first.file
+  const tape = first.tape.id
   notify("Preparing the video…")
   const res = await (readyFile
-    ? fetch(`/media/clips/${range.tape.id}/${readyFile}`)
+    ? fetch(`/media/clips/${tape}/${readyFile}`)
     : fetch("/api/export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tape: range.tape.id, start: range.start, end: range.end }),
+        body: JSON.stringify({ tape, parts: stretches(clips) }),
       })
   ).catch(() => null)
   if (!res?.ok) return notify("Could not prepare the video.")

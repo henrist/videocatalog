@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
 import { formatDate, formatDay, formatHours, formatLength } from "../dates"
 import { Icon } from "../icons"
-import { best, emptyDetails, tapeEvents, tapeNumber, tapeTitle, totalLength } from "../model"
-import { editTape, play, type Range, useLibrary } from "../store"
+import { best, tapeEvents, tapeNumber, tapeTitle, totalLength } from "../model"
+import { editRange, play, type Range, useLibrary } from "../store"
 import type { Clip, Event, Tape } from "../types"
 import { Button, ClipCard, Frames, go, PlayButtons } from "../ui"
 import { TapeStrip } from "./TapeStrip"
@@ -195,7 +195,7 @@ export function TapePage({ id, onEdit }: { id: string; onEdit: (r: Range | Tape)
               <Button
                 icon="hide"
                 onClick={() => {
-                  hideRange(range)
+                  editRange(range, () => ({ hidden: "other" }), "Hidden")
                   setPicking(null)
                 }}
               >
@@ -207,26 +207,6 @@ export function TapePage({ id, onEdit }: { id: string; onEdit: (r: Range | Tape)
         </div>
       )}
     </div>
-  )
-}
-
-function hideRange({ tape, start, end }: Range) {
-  editTape(
-    tape.id,
-    (e) => ({
-      ...e,
-      moments: [
-        ...e.moments,
-        {
-          ...emptyDetails,
-          id: Math.random().toString(36).slice(2, 10),
-          start,
-          end,
-          hidden: "other",
-        },
-      ],
-    }),
-    "Hidden",
   )
 }
 

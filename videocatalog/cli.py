@@ -12,6 +12,7 @@ from functools import partial
 from pathlib import Path
 
 from .detection import detect_cuts
+from .edits import keep_legacy
 from .models import (
     AudioChange,
     BlackDetection,
@@ -264,6 +265,7 @@ def cmd_process(args):
                 for i in range(len(output_files))
             ],
         )
+        keep_legacy(video_subdir)
         splits_file.save(video_subdir / "splits.json")
 
         clips = process_clips(
@@ -439,7 +441,8 @@ def cmd_clips(args):
         ]
         with ThreadPoolExecutor(4) as pool:
             jobs = [
-                pool.submit(make_clip, videos[name], data_dir / name, c.start, c.end) for c in todo
+                pool.submit(make_clip, videos[name], data_dir / name, [(c.start, c.end)])
+                for c in todo
             ]
             for job in jobs:
                 job.result()

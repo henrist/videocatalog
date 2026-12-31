@@ -86,10 +86,22 @@ def build_clips(
         cuts = old
     else:
         # Keep the old time for the same cut, so the clip still matches its file.
-        near = {c: min(old, key=lambda t: abs(t - c), default=c) for c in cuts}
-        cuts = [near[c] if abs(near[c] - c) <= SAME_CUT_SECS else c for c in cuts]
-    kept = {c for c in cuts if not any(abs(c - r) <= SAME_CUT_SECS for r in edits.cuts_removed)}
-    bounds = [first, *sorted(t for t in kept | set(edits.cuts_added) if first < t < last), last]
+        cuts = list(cuts)
+        for o in old:
+            closest = min(cuts, key=lambda c: abs(c - o), default=None)
+            if closest is not None and abs(closest - o) <= SAME_CUT_SECS:
+                cuts[cuts.index(closest)] = o
+    kept = set(cuts)
+    for r in edits.cuts_removed:
+        closest = min(kept, key=lambda c: abs(c - r), default=None)
+        if closest is not None and abs(closest - r) <= SAME_CUT_SECS:
+            kept.remove(closest)
+    kept |= set(edits.cuts_added)
+    # What is hidden must stay hidden, also when no cut is found where it begins or ends.
+    for t in (t for m in edits.moments if m.hidden for t in (m.start, m.end)):
+        if not any(abs(t - c) <= SAME_CUT_SECS for c in kept):
+            kept.add(t)
+    bounds = [first, *sorted(t for t in kept if first < t < last), last]
 
     # Two segments starting in the same second share a file name, and the later one won.
     owner = {s.output_file: s.index for s in segments}

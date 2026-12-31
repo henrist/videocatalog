@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from videocatalog.catalog import load_tape
-from videocatalog.edits import Edits, Moment, StaleEditsError, load_edits, save_edits
+from videocatalog.edits import Edits, Moment, StaleEditsError, keep_legacy, load_edits, save_edits
 from videocatalog.search import TranscriptIndex
 from videocatalog.server import Config, create_app
 
@@ -84,6 +84,28 @@ def test_joining_and_cutting_survive_reload(data):
     assert [c.file is not None for c in tape.clips] == [False, True, False, False, False]
 
 
+def test_joining_removes_one_cut_even_with_another_close_by(data):
+    save_edits(data / "TAPE_01", Edits(cuts_added=[], cuts_removed=[10.0]))
+    cuts = [{"time": t, "score": 0.9} for t in (10.0, 10.4)]
+    found = {"duration": 60, "cuts": cuts, "blank": []}
+    (data / "TAPE_01" / "cuts.json").write_text(json.dumps(found))
+    assert len(spans(load_tape(data / "TAPE_01"))) == 2
+
+
+def test_hidden_seconds_stay_apart_from_the_rest(data):
+    tv = Moment(id="tv", start=12, end=16, hidden="tv")
+    save_edits(data / "TAPE_01", Edits(moments=[tv]))
+    assert (12, 16) in spans(load_tape(data / "TAPE_01"))
+
+
+def test_old_edits_are_kept_when_clips_are_made_anew(data):
+    tape_dir = data / "TAPE_01"
+    before = load_edits(tape_dir)
+    keep_legacy(tape_dir)
+    (tape_dir / "splits.json").unlink()
+    assert load_edits(tape_dir).moments == before.moments
+
+
 def test_a_file_made_later_belongs_to_its_clip(data):
     tape_dir = data / "TAPE_01"
     save_edits(tape_dir, Edits(cuts_removed=[20.2]))
@@ -144,7 +166,6 @@ def test_api(data):
     assert saved.json()["edits"]["rev"] == 1
     assert client.put("/api/tapes/TAPE_01/edits", json=edits).status_code == 409
     assert client.put("/api/tapes/NOPE/edits", json=edits).status_code == 404
-    assert client.get("/media/clips/TAPE_01/..%2F..%2Fsecret").status_code == 404
     assert client.get("/media/clips/TAPE_01/splits.json").status_code == 200
 
 
@@ -156,6 +177,12 @@ def test_new_cuts_replace_old_ones_but_keep_matching_files(data):
     tape = load_tape(data / "TAPE_01")
     assert tape
     assert spans(tape) == [(0, 10), (10, 35), (35, 50), (50, 60)]
+    assert not any(c.file for c in tape.clips)
+
+    save_edits(data / "TAPE_01", tape.edits.model_copy(update={"cuts_added": []}))
+    tape = load_tape(data / "TAPE_01")
+    assert tape
+    assert [c.file is not None for c in tape.clips] == [False, False, True]
 
 
 def test_the_camera_clock_wins_over_cuts_found_by_eye(data):

@@ -10,8 +10,10 @@ import {
   goTo,
   joinWithPrevious,
   navigate,
+  notify,
   type Playing,
   play as playFrom,
+  playhead,
   type Range,
   splitAt,
   stop,
@@ -103,6 +105,7 @@ export function Player({
     const el = videos.current[front.current]
     if (el && media) el.currentTime = Math.max(0, t - media.offset)
     setTime(t)
+    playhead.time = t
     setWhole(playing.index)
   }
 
@@ -138,6 +141,7 @@ export function Player({
       if (el && media && !el.paused && !el.seeking && el.getAttribute("src") === media.src) {
         const now = el.currentTime + media.offset
         setTime(now)
+        playhead.time = now
         if (now >= until - 0.03) {
           markSeen(clip.key)
           if (next) goTo(playing.index + 1)
@@ -163,8 +167,14 @@ export function Player({
     stop()
     navigate(`/similar/${clip.tape.id}/${time.toFixed(1)}`)
   }
-  const send = () => share(clipRange(clip), caption(clip), clip.file)
-  const join = () => clip.index > 0 && joinWithPrevious(clip)
+  const send = () => share([clip], caption(clip))
+  const join = () => {
+    const previous = own[clip.index - 1]
+    if (!previous) return
+    if (!previous.hidden !== !clip.hidden)
+      return notify("Only one of these is hidden. Show or hide both first.")
+    joinWithPrevious(clip)
+  }
   const split = () => time > clip.start + 0.3 && time < clip.end - 0.3 && splitAt(clip.tape, time)
   const fullscreen = () =>
     document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen?.()
