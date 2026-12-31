@@ -48,6 +48,9 @@ uv run videocatalog process video.avi
 # Preprocess DV files (deinterlace, convert to MP4)
 uv run videocatalog preprocess /path/to/dv --target-dir /path/to/mp4
 
+# Find cuts and save pictures for whole tapes
+uv run videocatalog analyze --tapes-dir /path/to/mp4
+
 # Write down what is said on every tape
 uv sync --extra transcribe
 uv run videocatalog transcribe --tapes-dir /path/to/mp4
@@ -85,6 +88,11 @@ There is no login. Put it behind something that has one before exposing it.
 - `--workers N` - Parallel workers (default: auto)
 - `--type dv|film-scan` - Source type (default: auto-detect from extension)
 
+**`analyze [TAPES...] --tapes-dir DIR`** - Find cuts and save a picture for every second, in one pass over each tape
+- `--output-dir`, `--data-dir`, `--force` - as for `transcribe`
+
+Clip files stay as they are. Clips whose cuts moved are played from the whole tape.
+
 **`transcribe [TAPES...] --tapes-dir DIR`** - Write down what is said, tape by tape
 - `--output-dir` - Output directory (default: output)
 - `--data-dir` - Where to write transcripts (default: the output directory)
@@ -105,6 +113,8 @@ Speech is Norwegian: it uses [Nordlyd](https://huggingface.co/NbAiLab/nordlyd-as
 Each tape has a directory in the data directory:
 
 - `splits.json` - detected cuts, and the signals behind them
+- `cuts.json` - cuts from `analyze`. These replace the ones in `splits.json`
+- `pictures.zip` - a picture for every second
 - `edits.json` - names, tags, dates and corrected cuts. Everything is tied to time on the tape, so it survives new cuts. Earlier versions are kept in `history/`
 - `info.json` - optional: `label`, `format`, `date_from`, `date_to`, `duration`
 - `clock.json` - optional: when each stretch was filmed, from the camera's clock. Make it from a DV file with `python3 videocatalog/dvclock.py tape.avi clock.json`

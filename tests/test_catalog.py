@@ -81,7 +81,6 @@ def test_joining_and_cutting_survive_reload(data):
     tape = load_tape(tape_dir)
     assert spans(tape) == [(0, 0.9), (0.9, 10), (10, 35), (35, 50), (50, 60)]
     assert [c.file is not None for c in tape.clips] == [False, True, False, False, False]
-    assert tape.clips[2].sprite == "TAPE_01_00h00m20s_sprite.webp"
 
 
 def test_stale_edits_are_refused_and_old_versions_kept(data):
@@ -126,3 +125,36 @@ def test_api(data):
     assert client.put("/api/tapes/NOPE/edits", json=edits).status_code == 404
     assert client.get("/media/clips/TAPE_01/..%2F..%2Fsecret").status_code == 404
     assert client.get("/media/clips/TAPE_01/splits.json").status_code == 200
+
+
+def test_new_cuts_replace_old_ones_but_keep_matching_files(data):
+    found = {"duration": 60, "cuts": [{"time": t, "score": 0.9} for t in (10.04, 15, 35)]}
+    found["blank"] = []
+    (data / "TAPE_01" / "cuts.json").write_text(json.dumps(found))
+    save_edits(data / "TAPE_01", Edits(cuts_added=[50.0], cuts_removed=[15.0]))
+    tape = load_tape(data / "TAPE_01")
+    assert tape
+    assert spans(tape) == [(0, 10), (10, 35), (35, 50), (50, 60)]
+
+
+def test_the_camera_clock_wins_over_cuts_found_by_eye(data):
+    tape_dir = data / "TAPE_03"
+    tape_dir.mkdir()
+    clock = [
+        {"start": 0, "end": 12.2, "filmed": "2001-05-17T10:00:00"},
+        {"start": 12.2, "end": 40, "filmed": "2001-05-17T11:00:00"},
+    ]
+    (tape_dir / "clock.json").write_text(json.dumps(clock))
+    cuts = [{"time": 12.0, "score": 0.9}, {"time": 30, "score": 0.9}]
+    found = {"duration": 40, "cuts": cuts, "blank": [[12.0, 39.8]]}
+    (tape_dir / "cuts.json").write_text(json.dumps(found))
+    tape = load_tape(tape_dir)
+    assert tape
+    assert spans(tape) == [(0, 12.2), (12.2, 30), (30, 40)]
+    assert [c.blank for c in tape.clips] == [False, True, True]
+
+    line = {"start": 31, "end": 33, "text": "Hører du meg?"}
+    (tape_dir / "transcript.json").write_text(json.dumps({"segments": [line]}))
+    tape = load_tape(tape_dir)
+    assert tape
+    assert [c.blank for c in tape.clips] == [False, True, False]

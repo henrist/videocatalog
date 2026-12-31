@@ -34,9 +34,7 @@ class Clip(BaseModel):
     start: float
     end: float
     file: str | None = None  # a ready-made file covering exactly this clip
-    sprite: str | None = None
-    sprite_start: float = 0
-    sprite_end: float = 0
+    blank: bool = False  # nothing to see, and nobody speaking
 
 
 class Tape(BaseModel):
@@ -45,6 +43,7 @@ class Tape(BaseModel):
     duration: float
     split: bool
     video: bool = False
+    pictures: bool = False  # one for every second, see analysis.py
     transcript: bool = False
     clips: list[Clip]
     recordings: list[Recording] = Field(default_factory=list)
@@ -55,68 +54,78 @@ def _load_json(path: Path, default):
     return json.loads(path.read_text()) if path.exists() else default
 
 
-def build_clips(splits: SplitsFile, edits: Edits) -> list[Clip]:
-    """Apply hand-made cut corrections to the detected cuts."""
-    segments = [s for s in splits.segments if s.end - s.start >= MIN_CLIP_SECS]
-    if not segments:
-        return []
+def merge_cuts(found: list[float], recordings: list[Recording]) -> list[float]:
+    """The camera's clock is exact, so cuts found by eye only add to it."""
+    exact = [r.start for r in recordings]
+    return sorted(exact + [t for t in found if not any(abs(t - e) <= SAME_CUT_SECS for e in exact)])
 
-    def removed(t: float) -> bool:
-        return any(abs(t - r) <= SAME_CUT_SECS for r in edits.cuts_removed)
 
-    first, last = segments[0].start, segments[-1].end
-    detected = {s.start for s in segments if s.start == first or not removed(s.start)}
-    added = {t for t in edits.cuts_added if first < t < last}
-    bounds = [*sorted(detected | added), last]
+def build_clips(
+    splits: SplitsFile | None, cuts: list[float] | None, duration: float, edits: Edits
+) -> list[Clip]:
+    """Cut the tape, and give each clip the ready-made file that fits it.
+
+    `cuts` replaces the cuts the files were made from. Corrections made by hand go on top.
+    """
+    segments = [s for s in splits.segments if s.end - s.start >= MIN_CLIP_SECS] if splits else []
+    first = segments[0].start if segments else 0.0
+    last = segments[-1].end if segments else duration
+    old = [s.start for s in segments[1:]]
+    if cuts is None:
+        cuts = old
+    else:
+        # Keep the old time for the same cut, so the clip still matches its file.
+        near = {c: min(old, key=lambda t: abs(t - c), default=c) for c in cuts}
+        cuts = [near[c] if abs(near[c] - c) <= SAME_CUT_SECS else c for c in cuts]
+    kept = {c for c in cuts if not any(abs(c - r) <= SAME_CUT_SECS for r in edits.cuts_removed)}
+    bounds = [first, *sorted(t for t in kept | set(edits.cuts_added) if first < t < last), last]
 
     # Two segments starting in the same second share a file name, and the later one won.
-    owner = {s.output_file: s.index for s in splits.segments}
-    by_start = {s.start: s for s in segments}
+    owner = {s.output_file: s.index for s in segments}
+    by_start = {s.start: s for s in segments if owner[s.output_file] == s.index}
 
-    clips = []
-    i = 0
-    for start, end in zip(bounds, bounds[1:], strict=False):
-        while i + 1 < len(segments) and segments[i].end <= start:
-            i += 1
-        overlapping = []
-        for s in segments[i:]:
-            if s.start >= end:
-                break
-            if owner[s.output_file] == s.index:
-                overlapping.append(s)
-        clip = Clip(start=start, end=end)
-        exact = by_start.get(start)
-        if exact and exact.end == end and owner[exact.output_file] == exact.index:
-            clip.file = exact.output_file
-        if overlapping:
-            best = max(overlapping, key=lambda s: min(s.end, end) - max(s.start, start))
-            clip.sprite = f"{Path(best.output_file).stem}_sprite.webp"
-            clip.sprite_start, clip.sprite_end = best.start, best.end
-        clips.append(clip)
-    return clips
+    def file_for(start: float, end: float) -> str | None:
+        s = by_start.get(start)
+        return s.output_file if s and s.end == end else None
+
+    pairs = zip(bounds, bounds[1:], strict=False)
+    return [Clip(start=a, end=b, file=file_for(a, b)) for a, b in pairs]
+
+
+def mark_blank(clips: list[Clip], blank: list[tuple[float, float]], lines: list[dict]) -> None:
+    for clip in clips:
+        covered = sum(max(0, min(b, clip.end) - max(a, clip.start)) for a, b in blank)
+        if covered >= 0.9 * (clip.end - clip.start):
+            clip.blank = not any(clip.start <= line["start"] < clip.end for line in lines)
 
 
 def load_tape(tape_dir: Path) -> Tape | None:
     splits_path = tape_dir / "splits.json"
     splits = SplitsFile.load(splits_path) if splits_path.exists() else None
     info = TapeInfo(**_load_json(tape_dir / "info.json", {}))
-    duration = splits.duration if splits else info.duration
+    recordings = [Recording(**r) for r in _load_json(tape_dir / "clock.json", [])]
+    analysis = _load_json(tape_dir / "cuts.json", None)
+    duration = splits.duration if splits else analysis["duration"] if analysis else info.duration
     if not duration:
         return None
     edits = load_edits(tape_dir)
-    if splits:
-        clips = build_clips(splits, edits)
-    else:
-        bounds = [0.0, *sorted(t for t in edits.cuts_added if 0 < t < duration), duration]
-        clips = [Clip(start=a, end=b) for a, b in zip(bounds, bounds[1:], strict=False)]
+    cuts = None
+    if analysis or (recordings and not splits):
+        found = [c["time"] for c in analysis["cuts"]] if analysis else []
+        cuts = merge_cuts(found, recordings)
+    clips = build_clips(splits, cuts, duration, edits)
+    transcript = _load_json(tape_dir / "transcript.json", None)
+    if analysis:
+        mark_blank(clips, analysis["blank"], transcript["segments"] if transcript else [])
     return Tape(
         id=tape_dir.name,
         info=info,
         duration=duration,
-        split=splits is not None,
-        transcript=(tape_dir / "transcript.json").exists(),
+        split=bool(splits or cuts),
+        pictures=(tape_dir / "pictures.zip").exists(),
+        transcript=transcript is not None,
         clips=clips,
-        recordings=_load_json(tape_dir / "clock.json", []),
+        recordings=recordings,
         edits=edits,
     )
 

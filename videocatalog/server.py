@@ -12,9 +12,11 @@ from pydantic import BaseModel, Field
 
 from .catalog import Tape, load_tape
 from .edits import Edits, StaleEditsError, save_edits
+from .pictures import read_picture
 from .search import TranscriptIndex
 
 WEB_DIR = Path(__file__).parent / "web"
+CACHE = {"Cache-Control": "private, max-age=2592000"}
 MAX_EXPORT_SECS = 3 * 3600
 
 
@@ -44,8 +46,8 @@ class Library:
         tape_dir = self.config.data_dir / tape_id
         if tape_dir.parent != self.config.data_dir or not tape_dir.is_dir():
             raise HTTPException(404, "Unknown tape")
-        names = ("splits.json", "edits.json", "info.json", "clock.json", "transcript.json")
-        files = [tape_dir / n for n in names]
+        names = ("splits", "cuts", "clock", "edits", "info", "transcript")
+        files = [tape_dir / f"{n}.json" for n in names]
         stamp = tuple(f.stat().st_mtime_ns if f.exists() else 0 for f in files)
         cached = self._tapes.get(tape_id)
         if cached and cached[0] == stamp:
@@ -134,26 +136,27 @@ def create_app(config: Config) -> FastAPI:
         path = (root / name).resolve()
         if not path.is_relative_to(root.resolve()) or not path.is_file():
             raise HTTPException(404)
-        return FileResponse(path, headers={"Cache-Control": "private, max-age=2592000"})
+        return FileResponse(path, headers=CACHE)
 
     @app.get("/media/tapes/{tape_id}.mp4")
     def tape_video(tape_id: str) -> FileResponse:
         path = library.videos.get(tape_id)
         if not path:
             raise HTTPException(404)
-        return FileResponse(path, headers={"Cache-Control": "private, max-age=2592000"})
+        return FileResponse(path, headers=CACHE)
 
     @app.get("/media/clips/{tape_id}/{name}")
     def clip_video(tape_id: str, name: str) -> FileResponse:
         library.get(tape_id)
         return media(config.output_dir / tape_id, name)
 
-    @app.get("/media/thumbs/{tape_id}/{name}")
-    def thumb(tape_id: str, name: str) -> FileResponse:
+    @app.get("/media/pictures/{tape_id}/{time}.webp")
+    def picture(tape_id: str, time: float) -> Response:
         library.get(tape_id)
-        local = config.data_dir / tape_id / "thumbs"
-        root = local if (local / name).exists() else config.output_dir / tape_id / "thumbs"
-        return media(root, name)
+        image = read_picture(config.data_dir / tape_id, config.output_dir / tape_id, time)
+        if not image:
+            raise HTTPException(404)
+        return Response(image, media_type="image/webp", headers=CACHE)
 
     @app.get("/{path:path}")
     def web(path: str, request: Request) -> FileResponse:

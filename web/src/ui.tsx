@@ -3,9 +3,12 @@ import { formatHours, formatLength } from "./dates"
 import { Icon, type IconName } from "./icons"
 import { totalLength } from "./model"
 import { navigate, play } from "./store"
-import type { Clip, Event } from "./types"
+import type { Clip, Event, Tape } from "./types"
 
-const FRAMES = 12
+/** A picture from a tape. Analyzed tapes have one for every second. */
+export function pictureUrl(tape: Tape, time: number): string {
+  return `/media/pictures/${tape.id}/${tape.pictures ? Math.floor(time) : time.toFixed(1)}.webp`
+}
 
 /** One frame of a clip. Moving the pointer across it shows the rest of the clip. */
 export function Frames({
@@ -17,19 +20,8 @@ export function Frames({
   at?: number
   scrub?: boolean
 }) {
-  const [frame, setFrame] = useState<number | null>(null)
-  if (!clip.sprite) return <div className="frames empty">{formatLength(clip.start)}</div>
-  const span = clip.sprite_end - clip.sprite_start || 1
-  const share = (s: number) => {
-    const time = clip.start + s * (clip.end - clip.start)
-    return Math.min(
-      FRAMES - 1,
-      Math.max(0, Math.floor(((time - clip.sprite_start) / span) * FRAMES)),
-    )
-  }
-  const n = frame ?? share(at)
-  const x = (n % 4) * (322 / 1286) * 100
-  const y = Math.floor(n / 4) * (182 / 544) * 100
+  const [share, setShare] = useState<number | null>(null)
+  const time = clip.start + (share ?? at) * (clip.end - clip.start)
   return (
     <div
       className="frames"
@@ -38,18 +30,19 @@ export function Frames({
           ? (e) => {
               if (e.pointerType === "touch") return
               const box = e.currentTarget.getBoundingClientRect()
-              setFrame(share((e.clientX - box.left) / box.width))
+              setShare((e.clientX - box.left) / box.width)
             }
           : undefined
       }
-      onPointerLeave={() => setFrame(null)}
+      onPointerLeave={() => setShare(null)}
     >
       <img
         loading="lazy"
         decoding="async"
         alt=""
-        src={`/media/thumbs/${clip.tape.id}/${clip.sprite}`}
-        style={{ transform: `translate(-${x}%, -${y}%)` }}
+        src={pictureUrl(clip.tape, time)}
+        onError={(e) => e.currentTarget.classList.add("missing")}
+        onLoad={(e) => e.currentTarget.classList.remove("missing")}
       />
     </div>
   )

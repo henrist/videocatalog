@@ -29,9 +29,7 @@ export interface ClipData {
   start: number
   end: number
   file: string | null
-  sprite: string | null
-  sprite_start: number
-  sprite_end: number
+  blank: boolean
 }
 
 export interface Tape {
@@ -45,6 +43,7 @@ export interface Tape {
   duration: number
   split: boolean
   video: boolean
+  pictures: boolean
   transcript: boolean
   clips: ClipData[]
   recordings: { start: number; end: number; filmed: string }[]

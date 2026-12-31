@@ -40,7 +40,7 @@ export function tapeClips(tape: Tape): Clip[] {
       tags: [...new Set([...own.flatMap((m) => m.tags), ...whole.tags])],
       when: clipWhen(tape, own, c.start),
       title: own.find((m) => m.title)?.title ?? null,
-      hidden: own.find((m) => m.hidden)?.hidden ?? whole.hidden,
+      hidden: own.find((m) => m.hidden)?.hidden ?? whole.hidden ?? (c.blank ? "noise" : null),
       favorite: own.some((m) => m.favorite),
       moment: own.find((m) => m.title) ?? own[0] ?? null,
     }

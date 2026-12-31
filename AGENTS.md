@@ -32,7 +32,10 @@ Video processing pipeline that splits recordings at detected boundaries and serv
 **Core flow:** `cli.py` → `detection.py` → `splitting.py` → `thumbnails.py`. `transcription.py` works on whole tapes on its own. `server.py` serves the result.
 
 - **cli.py**: Subcommand parsing (process, serve, preprocess, transcribe)
-- **detection.py**: Scene/black/audio detection, verification, find_cuts, detect_cuts
+- **analysis.py**: One pass over a whole tape: cuts and a picture for every second
+- **cuts.py**: Finds cuts from tiny frames. `cuts_model.npz` is trained by `scripts/train_cuts.py`
+- **pictures.py**: The picture for a time on a tape
+- **detection.py**: Older detection used by `process`: scene/black/audio detection, verification, find_cuts, detect_cuts
 - **dvclock.py**: Exact recording starts and dates from the clock in DV files (stdlib only, runs next to the files)
 - **splitting.py**: Split video at detected cut boundaries
 - **thumbnails.py**: Thumbnail and sprite generation
@@ -60,6 +63,8 @@ output_dir/
 └── video_name/
     ├── metadata.json      # ClipInfo list
     ├── splits.json        # Detected cuts
+    ├── cuts.json         # Cuts from `analyze`, replacing those in splits.json
+    ├── pictures.zip      # One picture per second
     ├── edits.json         # Names, tags, dates, corrected cuts
     ├── thumbs/
     ├── transcript.json    # What is said

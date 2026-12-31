@@ -33,8 +33,7 @@ export function Tapes() {
               const clips = lib.byTape.get(t.id) ?? []
               const shown = clips.filter((c) => !c.hidden)
               const cover = shown.reduce<Clip | undefined>(
-                (best, c) =>
-                  c.sprite && (!best || c.end - c.start > best.end - best.start) ? c : best,
+                (best, c) => (!best || c.end - c.start > best.end - best.start ? c : best),
                 undefined,
               )
               return (

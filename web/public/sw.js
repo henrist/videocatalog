@@ -3,8 +3,8 @@ const BUILD = [
 ]
 const SHELL = `shell-${BUILD.join()}`
 const DATA = "data"
-const THUMBS = "thumbs"
-const MAX_THUMBS = 3000
+const PICTURES = "pictures"
+const MAX_PICTURES = 20000
 
 self.addEventListener("install", (e) => {
   self.skipWaiting()
@@ -12,7 +12,7 @@ self.addEventListener("install", (e) => {
 })
 
 self.addEventListener("activate", (e) => {
-  const keep = [SHELL, DATA, THUMBS]
+  const keep = [SHELL, DATA, PICTURES]
   e.waitUntil(
     caches
       .keys()
@@ -43,10 +43,10 @@ async function storedFirst(request, cacheName) {
   const res = await fetch(request)
   if (res.ok) {
     await cache.put(request, res.clone())
-    if (cacheName === THUMBS && Math.random() < 0.02) {
+    if (cacheName === PICTURES && Math.random() < 0.02) {
       const keys = await cache.keys()
       await Promise.all(
-        keys.slice(0, Math.max(0, keys.length - MAX_THUMBS)).map((k) => cache.delete(k)),
+        keys.slice(0, Math.max(0, keys.length - MAX_PICTURES)).map((k) => cache.delete(k)),
       )
     }
   }
@@ -59,6 +59,6 @@ self.addEventListener("fetch", (e) => {
   if (request.method !== "GET" || url.origin !== location.origin) return
   if (request.mode === "navigate") e.respondWith(freshFirst(request, SHELL, "/"))
   else if (url.pathname === "/api/library") e.respondWith(freshFirst(request, DATA))
-  else if (url.pathname.startsWith("/media/thumbs/")) e.respondWith(storedFirst(request, THUMBS))
+  else if (url.pathname.startsWith("/media/pictures/")) e.respondWith(storedFirst(request, PICTURES))
   else if (url.pathname.startsWith("/assets/")) e.respondWith(storedFirst(request, SHELL))
 })
