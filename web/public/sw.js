@@ -27,6 +27,8 @@ async function freshFirst(request, cacheName, key = request) {
   const cache = await caches.open(cacheName)
   try {
     const res = await fetch(request)
+    // A proxy in front answers like this when the server itself is not running.
+    if (res.status >= 502 && res.status <= 504) throw new Error("The server is not running")
     if (res.ok) await cache.put(key, res.clone())
     return res
   } catch (error) {

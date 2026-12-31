@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from .catalog import Tape, load_tape
 from .clipfiles import CLIPS_DIR, make_clip
 from .edits import Edits, StaleEditsError, save_edits
+from .loginproxy import LoginProxy
 from .looks import LookIndex
 from .people import FaceRef, Group, PeopleIndex
 from .pictures import read_picture, read_zipped
@@ -214,8 +215,17 @@ def create_app(config: Config) -> FastAPI:
     return app
 
 
-def run_server(config: Config, host: str = "127.0.0.1", port: int = 8000) -> None:
+def run_server(
+    config: Config, host: str = "127.0.0.1", port: int = 8000, proxy: LoginProxy | None = None
+) -> None:
     import uvicorn
 
-    print(f"Serving catalog at http://{host}:{port}")
-    uvicorn.run(create_app(config), host=host, port=port, log_level="warning")
+    app = create_app(config)
+    if proxy:
+        proxy.protect(app)
+        host = "0.0.0.0"
+        print(f"Serving catalog at https://{proxy.hostname} and http://localhost:{port}")
+    else:
+        print(f"Serving catalog at http://{host}:{port}")
+    # Who is asking must be the real address, not what a header says.
+    uvicorn.run(app, host=host, port=port, log_level="warning", proxy_headers=False)

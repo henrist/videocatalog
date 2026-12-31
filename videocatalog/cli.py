@@ -285,6 +285,7 @@ def cmd_process(args):
 
 def cmd_serve(args):
     """Start the web app."""
+    from .loginproxy import LoginProxy
     from .server import Config, run_server
 
     data_dir = args.data_dir or args.output_dir
@@ -297,7 +298,8 @@ def cmd_serve(args):
         data_dir=data_dir.resolve(),
         tapes_dir=args.tapes_dir.resolve() if args.tapes_dir else None,
     )
-    run_server(config, host=args.host, port=args.port)
+    proxy = LoginProxy(*args.login_proxy) if args.login_proxy else None
+    run_server(config, host=args.host, port=args.port, proxy=proxy)
 
 
 def cmd_preprocess(args):
@@ -591,6 +593,12 @@ def main():
     )
     p_serve.add_argument(
         "--tapes-dir", type=Path, help="Directory with one MP4 per tape, for seamless playback"
+    )
+    p_serve.add_argument(
+        "--login-proxy",
+        nargs=3,
+        metavar=("IP", "HOSTNAME", "PASSWORD_FILE"),
+        help="Also let in a proxy that handles login. It must send the password with Basic auth",
     )
     p_serve.set_defaults(func=cmd_serve)
 

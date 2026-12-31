@@ -83,7 +83,9 @@ open http://localhost:8000
 - `--tapes-dir` - One MP4 per tape. Needed to watch uncut tapes, play joined clips and export events
 - `--host` / `--port` - Server bind options (default: 127.0.0.1:8000)
 
-There is no login. Put it behind something that has one before exposing it.
+- `--login-proxy IP HOSTNAME PASSWORD_FILE` - Also let in a proxy that handles login
+
+There is no login. To reach the app from elsewhere, put a proxy with a login in front, such as [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), and name it with `--login-proxy`. The server then listens on all addresses but answers only this machine and that proxy, which must send the password in the file with Basic auth.
 
 **`preprocess INPUT --target-dir DIR`** - Convert DV/film scan files to MP4
 - `--workers N` - Parallel workers (default: auto)
