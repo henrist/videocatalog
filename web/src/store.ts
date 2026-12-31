@@ -83,6 +83,8 @@ export function editTape(tapeId: string, change: (edits: Edits) => Edits, done?:
     if (!tape) return
     const before = tape.edits
     const edits = change(structuredClone(before))
+    // A second click on the same thing must not take the place of what can be undone.
+    if (JSON.stringify(edits) === JSON.stringify(before)) return
     const res = await fetch(`/api/tapes/${tapeId}/edits`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

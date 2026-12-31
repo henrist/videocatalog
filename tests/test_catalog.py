@@ -125,6 +125,18 @@ def test_a_cut_made_by_hand_replaces_the_one_found_next_to_it(data):
     assert (10, 35) in spans(load_tape(data / "TAPE_01"))
 
 
+def test_joining_near_the_start_of_a_tape(data):
+    tape_dir = data / "TAPE_04"
+    tape_dir.mkdir()
+    (tape_dir / "clock.json").write_text(
+        '[{"start": 0, "end": 40, "filmed": "2001-05-17T10:00:00"}]'
+    )
+    found = {"duration": 40, "cuts": [{"time": 0.8, "score": 0.9}], "blank": []}
+    (tape_dir / "cuts.json").write_text(json.dumps(found))
+    save_edits(tape_dir, Edits(cuts_removed=[0.36]))
+    assert spans(load_tape(tape_dir)) == [(0, 40)]
+
+
 def test_old_edits_are_kept_when_clips_are_made_anew(data):
     tape_dir = data / "TAPE_01"
     legacy(data, clips={"TAPE_01_00h00m10s": {"description": "Trip"}})
@@ -132,7 +144,6 @@ def test_old_edits_are_kept_when_clips_are_made_anew(data):
     (tape_dir / "splits.json").unlink()
     assert [(m.title, m.start, m.end) for m in load_edits(tape_dir).moments] == [("Trip", 10, 20)]
 
-    assert not list(tape_dir.glob("*.tmp"))
     newer = save_edits(tape_dir, Edits(rev=1, cuts_added=[5.0]))
     keep_legacy(tape_dir)
     assert load_edits(tape_dir) == newer

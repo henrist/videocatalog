@@ -9,7 +9,7 @@ function stretches(clips: Clip[], within?: Moment): [number, number][] {
     const end = Math.min(clip.end, within?.end ?? clip.end)
     if (end <= start) continue
     const last = parts.at(-1)
-    if (last && Math.abs(last[1] - start) < 0.01) last[1] = end
+    if (last && last[1] === start) last[1] = end
     else parts.push([start, end])
   }
   return parts

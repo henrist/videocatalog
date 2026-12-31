@@ -92,7 +92,7 @@ def build_clips(
             if c is not None and abs(c - o) <= SAME_CUT_SECS:
                 match[c] = min(match.get(c, o), o, key=lambda t: abs(t - c))
         cuts = [match.get(c, c) for c in cuts]
-    kept = set(cuts)
+    kept = {c for c in cuts if first < c < last}
     for r in edits.cuts_removed:
         closest = min(kept, key=lambda c: abs(c - r), default=None)
         if closest is not None and abs(closest - r) <= SAME_CUT_SECS:
