@@ -4,7 +4,7 @@ import { Icon } from "../icons"
 import { shuffled, totalLength, watchable } from "../model"
 import { play, useLibrary } from "../store"
 import type { Clip } from "../types"
-import { Button, ClipGrid, Collage, EventCard, go } from "../ui"
+import { Button, ClipGrid, Collage, EventCard, go, PlayButtons } from "../ui"
 
 /** Hours filmed per year. Every bar opens its year. */
 export function YearBars({ selected }: { selected?: number }) {
@@ -66,9 +66,7 @@ export function Years({ year }: { year?: number }) {
           </p>
         </div>
         <div className="actions">
-          <Button primary icon="play" onClick={() => play(clips, 0, String(chosen))}>
-            Play the year
-          </Button>
+          <PlayButtons clips={clips} name={String(chosen)} label="Play the year" />
           <Button
             icon="shuffle"
             onClick={() => play(shuffled(watchable(clips)), 0, String(chosen))}
@@ -143,9 +141,7 @@ export function DayPage({ day }: { day: string }) {
           </p>
         </div>
         <div className="actions">
-          <Button primary icon="play" onClick={() => play(clips, 0, title)}>
-            Play the day
-          </Button>
+          <PlayButtons clips={clips} name={title} label="Play the day" />
         </div>
       </div>
       <ClipGrid key={day} clips={clips} name={title} />

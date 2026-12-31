@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { formatLength } from "../dates"
 import { Icon, type IconName } from "../icons"
-import { tapeTitle } from "../model"
+import { highlight, tapeTitle } from "../model"
 import { share } from "../share"
 import {
   clipRange,
@@ -85,10 +85,14 @@ export function Player({
 
   const queued = playing.clips[playing.index] as Clip
   const own = lib.byTape.get(queued.tape.id) ?? []
-  const target = playing.at ?? queued.start
+  const begin = (c: Clip) => (playing.short ? highlight(c).start : c.start)
+  const target = playing.at ?? begin(queued)
   // Edits replace clips while they play, so look up the clip that is there now.
   const clip = own.find((c) => c.key === queued.key) ?? own.find((c) => target < c.end) ?? queued
   const media = source(clip)
+  // Whoever moves around in a highlight wants to see the rest of the clip.
+  const [whole, setWhole] = useState(-1)
+  const until = playing.short && whole !== playing.index ? highlight(clip).end : clip.end
   const next = playing.clips[playing.index + 1]
   const lines = useTranscript(clip.tape)
   const line = captions ? lines.find((l) => l.start <= time && time < l.end + 0.4) : undefined
@@ -97,6 +101,7 @@ export function Player({
     const el = videos.current[front.current]
     if (el && media) el.currentTime = Math.max(0, t - media.offset)
     setTime(t)
+    setWhole(playing.index)
   }
 
   // Show the queued clip. The other video may already have it loaded.
@@ -121,7 +126,7 @@ export function Player({
   useEffect(() => {
     const el = videos.current[1 - front.current]
     const from = next && source(next)
-    if (ready && el && next && from && from.src !== media?.src) cue(el, next, next.start)
+    if (ready && el && next && from && from.src !== media?.src) cue(el, next, begin(next))
   }, [ready, next, media?.src])
 
   useEffect(() => {
@@ -131,7 +136,7 @@ export function Player({
       if (el && media && !el.paused && !el.seeking && el.getAttribute("src") === media.src) {
         const now = el.currentTime + media.offset
         setTime(now)
-        if (now >= clip.end - 0.03) {
+        if (now >= until - 0.03) {
           markSeen(clip.key)
           if (next) goTo(playing.index + 1)
           else el.pause()
@@ -141,7 +146,7 @@ export function Player({
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [clip, media?.src, next, playing.index])
+  }, [clip, until, media?.src, next, playing.index])
 
   const toggle = () => {
     const el = video.current

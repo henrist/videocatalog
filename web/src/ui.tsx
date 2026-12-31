@@ -3,7 +3,7 @@ import { formatHours, formatLength } from "./dates"
 import { Icon, type IconName } from "./icons"
 import type { Scene } from "./looks"
 import { best, totalLength } from "./model"
-import { navigate, play } from "./store"
+import { navigate, play, playHighlights } from "./store"
 import type { Clip, Event, Tape } from "./types"
 
 /** A picture from a tape. Analyzed tapes have one for every second. */
@@ -237,5 +237,29 @@ export function TagLink({ tag, count }: { tag: string; count?: number }) {
       {tag}
       {count !== undefined && <small>{count}</small>}
     </a>
+  )
+}
+
+/** Play all of a list, or only its best seconds. */
+export function PlayButtons({
+  clips,
+  name,
+  label,
+}: {
+  clips: Clip[]
+  name: string
+  label: string
+}) {
+  return (
+    <>
+      <Button primary icon="play" onClick={() => play(clips, 0, name)}>
+        {label}
+      </Button>
+      {clips.length > 8 && (
+        <Button icon="star" onClick={() => playHighlights(clips, name)}>
+          Highlights
+        </Button>
+      )}
+    </>
   )
 }

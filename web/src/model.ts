@@ -150,3 +150,21 @@ export function best(clips: Clip[], count: number): Clip[] {
     .sort((a, b) => score(b) - score(a) || b.end - b.start - (a.end - a.start))
     .slice(0, count)
 }
+
+const HIGHLIGHT_SECS = 8
+
+/** The part of a clip to show in highlights, around its best picture. */
+export function highlight(c: Clip): { start: number; end: number } {
+  const middle = c.poster ?? c.start + 0.35 * (c.end - c.start)
+  const start = Math.max(c.start, Math.min(middle - HIGHLIGHT_SECS / 2, c.end - HIGHLIGHT_SECS))
+  return { start, end: Math.min(c.end, start + HIGHLIGHT_SECS) }
+}
+
+/** The best clip from every part of a list, in the same order. */
+export function highlights(clips: Clip[]): Clip[] {
+  const good = watchable(clips)
+  const count = Math.min(30, Math.ceil(good.length / 3))
+  return Array.from({ length: count }, (_, i) =>
+    best(good.slice((i * good.length) / count, ((i + 1) * good.length) / count), 1),
+  ).flat()
+}

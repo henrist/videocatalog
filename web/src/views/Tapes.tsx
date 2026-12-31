@@ -4,7 +4,7 @@ import { Icon } from "../icons"
 import { best, emptyDetails, tapeEvents, tapeNumber, tapeTitle, totalLength } from "../model"
 import { editTape, play, type Range, useLibrary } from "../store"
 import type { Clip, Event, Tape } from "../types"
-import { Button, ClipCard, Frames, go } from "../ui"
+import { Button, ClipCard, Frames, go, PlayButtons } from "../ui"
 import { TapeStrip } from "./TapeStrip"
 
 function tapeDates(t: Tape) {
@@ -111,9 +111,7 @@ export function TapePage({ id, onEdit }: { id: string; onEdit: (r: Range | Tape)
           {tape.edits.tape.description && <p className="prose">{tape.edits.tape.description}</p>}
         </div>
         <div className="actions">
-          <Button primary icon="play" onClick={() => play(clips, 0, tapeTitle(tape))}>
-            Play the tape
-          </Button>
+          <PlayButtons clips={clips} name={tapeTitle(tape)} label="Play the tape" />
           <Button icon="edit" onClick={() => onEdit(tape)}>
             Edit details
           </Button>

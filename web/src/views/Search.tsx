@@ -4,7 +4,7 @@ import { Icon } from "../icons"
 import { type Look, toScenes, useList } from "../looks"
 import { shuffled, tapeTitle, totalLength, watchable } from "../model"
 import { navigate, play, type Range, useLibrary } from "../store"
-import { Button, ClipCard, ClipGrid, EventCard, Frames, Scenes, TagLink } from "../ui"
+import { Button, ClipCard, ClipGrid, EventCard, Frames, PlayButtons, Scenes, TagLink } from "../ui"
 
 interface Hit {
   tape: string
@@ -178,9 +178,7 @@ export function Search({ params }: { params: URLSearchParams }) {
               {clips.length} clips, {formatHours(totalLength(clips))}
             </h2>
             <div className="actions">
-              <Button primary icon="play" onClick={() => play(clips, 0, name)}>
-                Play all
-              </Button>
+              <PlayButtons clips={clips} name={name} label="Play all" />
               <Button icon="shuffle" onClick={() => play(shuffled(watchable(clips)), 0, name)}>
                 Shuffle
               </Button>
@@ -233,9 +231,7 @@ export function EventPage({ id, onEdit }: { id: string; onEdit: (r: Range) => vo
           </div>
         </div>
         <div className="actions">
-          <Button primary icon="play" onClick={() => play(clips, 0, event.title)}>
-            Play
-          </Button>
+          <PlayButtons clips={clips} name={event.title} label="Play" />
           <Button
             icon="edit"
             onClick={() => onEdit({ tape: event.tape, start: moment.start, end: moment.end })}

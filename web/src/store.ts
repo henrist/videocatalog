@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react"
-import { buildLibrary, emptyDetails, type Library, sameRange } from "./model"
+import { buildLibrary, emptyDetails, highlights, type Library, sameRange } from "./model"
 import type { Clip, Details, Edits, Tape } from "./types"
 
 function createStore<T>(initial: T) {
@@ -144,11 +144,17 @@ export interface Playing {
   index: number
   at?: number
   name: string
+  /** Show only the best seconds of each clip. */
+  short?: boolean
 }
 const playing = createStore<Playing | null>(null)
 export const usePlaying = () => useStore(playing)
 export function play(clips: Clip[], index = 0, name = "", at?: number) {
   if (clips.length) playing.set({ clips, index, name, at })
+}
+export function playHighlights(clips: Clip[], name: string) {
+  const chosen = highlights(clips)
+  if (chosen.length) playing.set({ clips: chosen, index: 0, name, short: true })
 }
 export const stop = () => playing.set(null)
 export const goTo = (index: number, at?: number) => {
