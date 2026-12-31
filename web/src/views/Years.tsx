@@ -53,7 +53,6 @@ export function Years({ year }: { year?: number }) {
   )
   const events = lib.events.filter((e) => e.when && yearOf(e.when) === chosen)
   const days = [...lib.days].filter(([day]) => day.startsWith(`${chosen}-`))
-  const months = Map.groupBy(days, ([day]) => day.slice(0, 7))
   const undated = clips.filter((c) => !c.when?.day)
   return (
     <div className="page">
@@ -82,16 +81,16 @@ export function Years({ year }: { year?: number }) {
           ))}
         </div>
       )}
-      {[...months].map(([month, inMonth]) => (
-        <section key={month} className="block">
-          <h2>{formatDate(month)}</h2>
+      {days.length > 0 && (
+        <section className="block">
+          <h2>Day by day</h2>
           <div className="events">
-            {inMonth.map(([day, ofDay]) => (
+            {days.map(([day, ofDay]) => (
               <DayCard key={day} day={day} clips={ofDay} />
             ))}
           </div>
         </section>
-      ))}
+      )}
       {undated.length > 0 && (
         <section className="block">
           {days.length > 0 && <h2>Some time in {chosen}</h2>}
