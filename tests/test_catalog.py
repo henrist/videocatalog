@@ -98,6 +98,33 @@ def test_hidden_seconds_stay_apart_from_the_rest(data):
     assert (12, 16) in spans(load_tape(data / "TAPE_01"))
 
 
+def test_hidden_seconds_stay_hidden_when_cuts_move(data):
+    cuts = [{"time": t, "score": 0.9} for t in (12.4, 16.4, 30)]
+    found = {"duration": 60, "cuts": cuts, "blank": []}
+    (data / "TAPE_01" / "cuts.json").write_text(json.dumps(found))
+    tv = Moment(id="tv", start=12, end=16, hidden="tv")
+    save_edits(data / "TAPE_01", Edits(moments=[tv]))
+    assert spans(load_tape(data / "TAPE_01")) == [(0, 12), (12, 16), (16, 30), (30, 60)]
+
+
+def test_hiding_from_the_start_keeps_the_first_cuts(data):
+    before = spans(load_tape(data / "TAPE_01"))
+    save_edits(data / "TAPE_01", Edits(moments=[Moment(id="a", start=0, end=0.9, hidden="tv")]))
+    cuts = [{"time": t, "score": 0.9} for t in (0.3, 0.9, 10, 20, 35)]
+    found = {"duration": 60, "cuts": cuts, "blank": []}
+    assert spans(load_tape(data / "TAPE_01")) == before
+    (data / "TAPE_01" / "cuts.json").write_text(json.dumps(found))
+    assert spans(load_tape(data / "TAPE_01"))[:2] == [(0, 0.3), (0.3, 0.9)]
+
+
+def test_a_cut_made_by_hand_replaces_the_one_found_next_to_it(data):
+    save_edits(data / "TAPE_01", Edits(cuts_added=[20.3]))
+    assert spans(load_tape(data / "TAPE_01"))[2:4] == [(10, 20.3), (20.3, 35)]
+    joined = Edits(rev=1, cuts_removed=[20.3])
+    save_edits(data / "TAPE_01", joined)
+    assert (10, 35) in spans(load_tape(data / "TAPE_01"))
+
+
 def test_old_edits_are_kept_when_clips_are_made_anew(data):
     tape_dir = data / "TAPE_01"
     legacy(data, clips={"TAPE_01_00h00m10s": {"description": "Trip"}})

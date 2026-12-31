@@ -5,15 +5,9 @@ import type { Clip, Moment } from "./types"
 function stretches(clips: Clip[], within?: Moment): [number, number][] {
   const parts: [number, number][] = []
   for (const clip of clips) {
-    let start = Math.max(clip.start, within?.start ?? 0)
-    let end = Math.min(clip.end, within?.end ?? clip.end)
-    // A hidden stretch may reach slightly into the clip next to it.
-    for (const m of within ? clip.tape.edits.moments : [])
-      if (m.hidden && m.start < end && m.end > start) {
-        if (m.start <= start) start = m.end
-        else end = m.start
-      }
-    if (end - start < 0.1) continue
+    const start = Math.max(clip.start, within?.start ?? 0)
+    const end = Math.min(clip.end, within?.end ?? clip.end)
+    if (end <= start) continue
     const last = parts.at(-1)
     if (last && Math.abs(last[1] - start) < 0.01) last[1] = end
     else parts.push([start, end])

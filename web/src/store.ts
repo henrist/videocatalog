@@ -143,19 +143,15 @@ export function editRange(range: Range, patch: (d: Details) => Partial<Details>,
 export const clipRange = (c: Clip): Range => ({ tape: c.tape, start: c.start, end: c.end })
 
 export function joinWithPrevious(clip: Clip) {
+  const others = (times: number[]) => times.filter((t) => t !== clip.start)
   return editTape(
     clip.tape.id,
-    // Two quick clicks ask for the same join, and must not remove the next cut as well.
-    (e) =>
-      e.cuts_removed.includes(clip.start)
-        ? e
-        : {
-            ...e,
-            cuts_added: e.cuts_added.filter((t) => Math.abs(t - clip.start) > 0.01),
-            cuts_removed: e.cuts_added.some((t) => Math.abs(t - clip.start) <= 0.01)
-              ? e.cuts_removed
-              : [...e.cuts_removed, clip.start],
-          },
+    // Also removes a found cut that the hand-made one stood in for. Asking twice changes nothing.
+    (e) => ({
+      ...e,
+      cuts_added: others(e.cuts_added),
+      cuts_removed: [...others(e.cuts_removed), clip.start],
+    }),
     "Joined with the clip before",
   )
 }

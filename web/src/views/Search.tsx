@@ -230,6 +230,8 @@ export function EventPage({ id, onEdit }: { id: string; onEdit: (r: Range) => vo
   const event = lib.events.find((e) => e.key === id)
   if (!event) return <div className="page">There is no such event.</div>
   const { clips, moment } = event
+  // A clip may reach outside the event, and then only the part inside is sent.
+  const parts = lib.clips.filter((c) => c.tape === event.tape && !c.hidden)
   return (
     <div className="page">
       <div className="title-row">
@@ -255,7 +257,7 @@ export function EventPage({ id, onEdit }: { id: string; onEdit: (r: Range) => vo
           >
             Edit
           </Button>
-          <Button icon="share" onClick={() => share(clips, event.title, moment)}>
+          <Button icon="share" onClick={() => share(parts, event.title, moment)}>
             Send
           </Button>
           <Button icon="tapes" onClick={() => navigate(`/tape/${event.tape.id}`)}>

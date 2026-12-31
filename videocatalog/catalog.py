@@ -97,13 +97,14 @@ def build_clips(
         closest = min(kept, key=lambda c: abs(c - r), default=None)
         if closest is not None and abs(closest - r) <= SAME_CUT_SECS:
             kept.remove(closest)
-    kept |= set(edits.cuts_added)
-    # What is hidden must stay hidden, also when no cut is found where it begins or ends.
+    # Times set by hand are exact, and a cut found close to one is the same cut.
     hidden = [(m.start, m.end) for m in edits.moments if m.hidden]
+    exact = set(edits.cuts_added)
     for t in (t for edges in hidden for t in edges):
         between_hidden = any(a < t <= b for a, b in hidden) and any(a <= t < b for a, b in hidden)
-        if not between_hidden and not any(abs(t - c) <= SAME_CUT_SECS for c in kept):
-            kept.add(t)
+        if first < t < last and not between_hidden:
+            exact.add(t)
+    kept = exact | {c for c in kept if not any(abs(c - t) <= SAME_CUT_SECS for t in exact)}
     bounds = [first, *sorted(t for t in kept if first < t < last), last]
 
     # Two segments starting in the same second share a file name, and the later one won.
