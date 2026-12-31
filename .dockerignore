@@ -7,3 +7,5 @@
 *.webm
 output/
 cache/
+web/node_modules/
+videocatalog/web/

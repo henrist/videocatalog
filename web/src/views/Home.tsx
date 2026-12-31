@@ -1,0 +1,132 @@
+import { useMemo, useState } from "react"
+import { formatHours, yearOf } from "../dates"
+import { Icon } from "../icons"
+import { shuffled, tapeTitle, totalLength, watchable } from "../model"
+import { play, useLibrary } from "../store"
+import type { Clip } from "../types"
+import { Button, ClipCard, EventCard, go, Row, TagLink } from "../ui"
+import { loadSeen } from "../watched"
+import { YearBars } from "./Years"
+
+export const caption = (c: Clip) => c.title ?? (c.tags.join(", ") || tapeTitle(c.tape))
+
+function Hero({ pool }: { pool: Clip[] }) {
+  const [picks] = useState(() => shuffled(pool))
+  const [n, setN] = useState(0)
+  const clip = picks[n % picks.length]
+  if (!clip) return null
+  const middle = clip.start + Math.min(20, (clip.end - clip.start) * 0.3)
+  const src = clip.file
+    ? `/media/clips/${clip.tape.id}/${clip.file}#t=${(middle - clip.start).toFixed(1)}`
+    : `/media/tapes/${clip.tape.id}.mp4#t=${middle.toFixed(1)}`
+  return (
+    <section className="hero">
+      <video key={clip.key} src={src} autoPlay muted loop playsInline />
+      <div className="hero-text">
+        <h1>{clip.when ? clip.when.text : tapeTitle(clip.tape)}</h1>
+        <p>{caption(clip)}</p>
+        <div className="actions">
+          <Button primary icon="play" onClick={() => play(picks, n % picks.length, "Surprise me")}>
+            Watch from here
+          </Button>
+          <Button icon="shuffle" onClick={() => setN(n + 1)}>
+            Another one
+          </Button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function seasonal(clips: Clip[]) {
+  const now = new Date()
+  const today = now.getMonth() / 12 + (now.getDate() - 1) / 372
+  return clips
+    .filter((c) => c.when && !c.when.approx && c.when.value % 1 !== 0)
+    .map((c) => {
+      const d = Math.abs(((c.when?.value ?? 0) % 1) - today)
+      return { c, distance: Math.min(d, 1 - d) }
+    })
+    .filter((x) => x.distance < 0.045)
+    .map((x) => x.c)
+}
+
+export function Home() {
+  const lib = useLibrary()
+  const good = useMemo(() => watchable(lib.visible), [lib.visible])
+  const [seen] = useState(loadSeen)
+  const [picks] = useState(() => shuffled(good))
+  const favorites = lib.visible.filter((c) => c.favorite)
+  const unseen = useMemo(() => picks.filter((c) => !seen.has(c.key)).slice(0, 24), [picks, seen])
+  const season = useMemo(() => shuffled(seasonal(good)).slice(0, 24), [good])
+  const events = lib.events.filter((e) => e.moment.title)
+  const row = (clips: Clip[], name: string) =>
+    clips.map((c, i) => (
+      <ClipCard key={c.key} clip={c} caption={caption(c)} onOpen={() => play(clips, i, name)} />
+    ))
+
+  return (
+    <div className="page home">
+      <Hero pool={good} />
+      <section className="row">
+        <header>
+          <h2>
+            {formatHours(totalLength(lib.visible))} from {[...lib.years.keys()][0]} to{" "}
+            {[...lib.years.keys()].at(-1)}
+          </h2>
+        </header>
+        <YearBars />
+      </section>
+      {season.length > 3 && <Row title="This time of year">{row(season, "This time of year")}</Row>}
+      {events.length > 0 && (
+        <Row
+          title="Events"
+          more={
+            <a href="/events" onClick={go}>
+              See all
+            </a>
+          }
+        >
+          {events.map((e) => (
+            <EventCard key={e.key} event={e} />
+          ))}
+        </Row>
+      )}
+      {favorites.length > 0 && <Row title="Favourites">{row(favorites, "Favourites")}</Row>}
+      <section className="row">
+        <header>
+          <h2>People, places and things</h2>
+        </header>
+        <div className="tags">
+          {[...lib.tags].slice(0, 40).map(([tag, clips]) => (
+            <TagLink key={tag} tag={tag} count={clips.length} />
+          ))}
+        </div>
+      </section>
+      <Row title="Not watched yet">{row(unseen, "Not watched yet")}</Row>
+      <p className="hint">
+        <Icon name="shuffle" /> Press S anywhere for a random memory.
+      </p>
+    </div>
+  )
+}
+
+export function Events() {
+  const lib = useLibrary()
+  const groups = Map.groupBy(lib.events, (e) => (e.when ? yearOf(e.when) : null))
+  return (
+    <div className="page">
+      <h1>Events</h1>
+      {[...groups].map(([year, events]) => (
+        <section key={year} className="block">
+          <h2>{year ?? "Without a date"}</h2>
+          <div className="events">
+            {events.map((e) => (
+              <EventCard key={e.key} event={e} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}

@@ -1,0 +1,64 @@
+const BUILD = [
+  /* BUILD */
+]
+const SHELL = `shell-${BUILD.join()}`
+const DATA = "data"
+const THUMBS = "thumbs"
+const MAX_THUMBS = 3000
+
+self.addEventListener("install", (e) => {
+  self.skipWaiting()
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(["/", ...BUILD])))
+})
+
+self.addEventListener("activate", (e) => {
+  const keep = [SHELL, DATA, THUMBS]
+  e.waitUntil(
+    caches
+      .keys()
+      .then((names) =>
+        Promise.all(names.filter((n) => !keep.includes(n)).map((n) => caches.delete(n))),
+      )
+      .then(() => self.clients.claim()),
+  )
+})
+
+async function freshFirst(request, cacheName, key = request) {
+  const cache = await caches.open(cacheName)
+  try {
+    const res = await fetch(request)
+    if (res.ok) await cache.put(key, res.clone())
+    return res
+  } catch (error) {
+    const old = await cache.match(key)
+    if (old) return old
+    throw error
+  }
+}
+
+async function storedFirst(request, cacheName) {
+  const cache = await caches.open(cacheName)
+  const old = await cache.match(request)
+  if (old) return old
+  const res = await fetch(request)
+  if (res.ok) {
+    await cache.put(request, res.clone())
+    if (cacheName === THUMBS && Math.random() < 0.02) {
+      const keys = await cache.keys()
+      await Promise.all(
+        keys.slice(0, Math.max(0, keys.length - MAX_THUMBS)).map((k) => cache.delete(k)),
+      )
+    }
+  }
+  return res
+}
+
+self.addEventListener("fetch", (e) => {
+  const { request } = e
+  const url = new URL(request.url)
+  if (request.method !== "GET" || url.origin !== location.origin) return
+  if (request.mode === "navigate") e.respondWith(freshFirst(request, SHELL, "/"))
+  else if (url.pathname === "/api/library") e.respondWith(freshFirst(request, DATA))
+  else if (url.pathname.startsWith("/media/thumbs/")) e.respondWith(storedFirst(request, THUMBS))
+  else if (url.pathname.startsWith("/assets/")) e.respondWith(storedFirst(request, SHELL))
+})

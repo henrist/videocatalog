@@ -4,3 +4,5 @@ frames/
 *.avi
 .venv/
 .idea/
+web/node_modules/
+videocatalog/web/
