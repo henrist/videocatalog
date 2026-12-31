@@ -1,7 +1,6 @@
 """The catalog's HTTP API, plus the web app and media files."""
 
 import subprocess
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -12,6 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .catalog import Tape, load_tape
+from .clipfiles import CLIPS_DIR, make_clip
 from .edits import Edits, StaleEditsError, save_edits
 from .looks import LookIndex
 from .people import FaceRef, Group, PeopleIndex
@@ -51,7 +51,7 @@ class Library:
             raise HTTPException(404, "Unknown tape")
         names = ("splits", "cuts", "clock", "edits", "info", "transcript")
         files = [tape_dir / f"{n}.json" for n in names]
-        files += [tape_dir / "looks.npz", tape_dir / "pictures.zip"]
+        files += [tape_dir / "looks.npz", tape_dir / "pictures.zip", tape_dir / CLIPS_DIR]
         stamp = tuple(f.stat().st_mtime_ns if f.exists() else 0 for f in files)
         cached = self._tapes.get(tape_id)
         if cached and cached[0] == stamp:
@@ -154,21 +154,11 @@ def create_app(config: Config) -> FastAPI:
         length = req.end - req.start
         if not source or not 0 < length <= MAX_EXPORT_SECS:
             raise HTTPException(400, "Cannot export this stretch")
-        exports = config.data_dir / req.tape / "exports"
-        exports.mkdir(exist_ok=True)
-        path = exports / f"{req.start:.2f}-{req.end:.2f}.mp4"
-        if not path.exists():
-            with tempfile.TemporaryDirectory(dir=exports) as tmp:
-                out = Path(tmp) / "clip.mp4"
-                cmd = ["ffmpeg", "-v", "error", "-ss", str(req.start), "-i", str(source)]
-                cmd += ["-t", str(length), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21"]
-                cmd += ["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k"]
-                cmd += ["-movflags", "+faststart", str(out)]
-                result = subprocess.run(cmd, capture_output=True, text=True)
-                if result.returncode:
-                    raise HTTPException(500, "Export failed")
-                out.rename(path)
-        return FileResponse(path, media_type="video/mp4", filename=f"{req.tape}.mp4")
+        try:
+            path = make_clip(source, config.data_dir / req.tape, req.start, req.end)
+        except subprocess.CalledProcessError:
+            raise HTTPException(500, "Export failed") from None
+        return FileResponse(path, media_type="video/mp4", filename=path.name)
 
     def media(root: Path, name: str) -> FileResponse:
         path = (root / name).resolve()
@@ -186,7 +176,8 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/media/clips/{tape_id}/{name}")
     def clip_video(tape_id: str, name: str) -> FileResponse:
         library.get(tape_id)
-        return media(config.output_dir / tape_id, name)
+        made = config.data_dir / tape_id / CLIPS_DIR
+        return media(made if (made / name).is_file() else config.output_dir / tape_id, name)
 
     @app.get("/media/pictures/{tape_id}/{time}.webp")
     def picture(tape_id: str, time: float) -> Response:

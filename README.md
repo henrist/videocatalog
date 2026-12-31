@@ -94,6 +94,11 @@ There is no login. Put it behind something that has one before exposing it.
 
 Clip files stay as they are. Clips whose cuts moved are played from the whole tape.
 
+**`clips [TAPES...] --tapes-dir DIR`** - Make files for clips that have none, after new or corrected cuts
+- `--output-dir`, `--data-dir` - as for `transcribe`
+
+They end up in `clips/` in the data directory of the tape. No file is changed or removed. The app also makes a file when you send something that has none.
+
 **`transcribe [TAPES...] --tapes-dir DIR`** - Write down what is said, tape by tape
 - `--output-dir` - Output directory (default: output)
 - `--data-dir` - Where to write transcripts (default: the output directory)
@@ -131,6 +136,7 @@ Each tape has a directory in the data directory:
 - `clock.json` - optional: when each stretch was filmed, from the camera's clock. Make it from a DV file with `python3 videocatalog/dvclock.py tape.avi clock.json`
 - `transcript.json` - optional: what is said, with times
 - `looks.npz` - optional: what the pictures show, for search
+- `clips/` - files for clips that `process` did not make
 - `faces.npz` and `faces.zip` - optional: faces, and a picture of each
 
 `people.json`, next to the tapes, holds the names you have given to faces.

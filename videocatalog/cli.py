@@ -418,6 +418,34 @@ def cmd_faces(args):
         print(f"[{i}/{len(todo)}] {name}: {found} faces", flush=True)
 
 
+def cmd_clips(args):
+    """Make files for the clips that have none, after cuts were found or corrected."""
+    from .catalog import load_tape
+    from .clipfiles import make_clip
+
+    videos = {p.stem: p for p in args.tapes_dir.rglob("*.mp4")}
+    data_dir = args.data_dir or args.output_dir
+    for name in args.tapes or sorted(videos):
+        tape = load_tape(data_dir / name) if (data_dir / name).is_dir() else None
+        if not tape or name not in videos or not tape.split:
+            continue
+        hidden = [(m.start, m.end) for m in tape.edits.moments if m.hidden]
+        todo = [
+            c
+            for c in tape.clips
+            if not c.file
+            and not c.blank
+            and not any(a <= (c.start + c.end) / 2 < b for a, b in hidden)
+        ]
+        with ThreadPoolExecutor(4) as pool:
+            jobs = [
+                pool.submit(make_clip, videos[name], data_dir / name, c.start, c.end) for c in todo
+            ]
+            for job in jobs:
+                job.result()
+        print(f"{name}: {len(todo)} new files", flush=True)
+
+
 def cmd_transcribe(args):
     """Write down what is said on whole tapes."""
     data_dir = args.data_dir or args.output_dir
@@ -586,6 +614,7 @@ def main():
         ("analyze", cmd_analyze, "Find cuts and save pictures for whole tapes"),
         ("transcribe", cmd_transcribe, "Write down what is said on whole tapes"),
         ("look", cmd_look, "Make the pictures of whole tapes searchable"),
+        ("clips", cmd_clips, "Make files for clips that have none, to send to others"),
         ("faces", cmd_faces, "Find faces on whole tapes, for naming people"),
     ):
         p_tapes = subparsers.add_parser(name, help=about)

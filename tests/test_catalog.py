@@ -84,6 +84,15 @@ def test_joining_and_cutting_survive_reload(data):
     assert [c.file is not None for c in tape.clips] == [False, True, False, False, False]
 
 
+def test_a_file_made_later_belongs_to_its_clip(data):
+    tape_dir = data / "TAPE_01"
+    save_edits(tape_dir, Edits(cuts_removed=[20.2]))
+    (tape_dir / "clips").mkdir()
+    (tape_dir / "clips" / "TAPE_01_00h00m10.00s-00h00m35.00s.mp4").touch()
+    joined = next(c for c in load_tape(tape_dir).clips if c.start == 10)
+    assert joined.file == "TAPE_01_00h00m10.00s-00h00m35.00s.mp4"
+
+
 def test_stale_edits_are_refused_and_old_versions_kept(data):
     tape_dir = data / "TAPE_01"
     first = save_edits(tape_dir, Edits(cuts_added=[5.0]))

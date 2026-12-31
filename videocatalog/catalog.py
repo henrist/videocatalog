@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 from pydantic import BaseModel, Field
 
+from .clipfiles import CLIPS_DIR, clip_name
 from .edits import Edits, load_edits
 from .models import SplitsFile
 from .spoken import spoken_dates
@@ -144,6 +145,10 @@ def load_tape(tape_dir: Path) -> Tape | None:
         found = [c["time"] for c in analysis["cuts"]] if analysis else []
         cuts = merge_cuts(found, recordings)
     clips = build_clips(splits, cuts, duration, edits)
+    made = {p.name for p in (tape_dir / CLIPS_DIR).glob("*.mp4")}
+    for clip in clips:
+        name = clip_name(tape_dir.name, clip.start, clip.end)
+        clip.file = clip.file or (name if name in made else None)
     choose_posters(clips, tape_dir)
     transcript = _load_json(tape_dir / "transcript.json", None)
     lines = transcript["segments"] if transcript else []
