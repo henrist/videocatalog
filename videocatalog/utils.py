@@ -20,14 +20,6 @@ def run_ffmpeg(cmd: list[str], check: bool = False) -> subprocess.CompletedProce
     return result
 
 
-def has_content(path: Path) -> bool:
-    """Check if file exists and has content."""
-    try:
-        return path.stat().st_size > 0
-    except FileNotFoundError:
-        return False
-
-
 def get_video_duration(video_path: Path) -> float:
     """Get video duration in seconds."""
     cmd = [

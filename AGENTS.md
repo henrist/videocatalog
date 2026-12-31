@@ -29,14 +29,14 @@ pnpm --dir web check   # after changes in web/
 
 Video processing pipeline that splits recordings at detected boundaries and serves them in a web app for browsing and editing.
 
-**Core flow:** `cli.py` → `detection.py` → `splitting.py` → `transcription.py`. `server.py` then serves the result.
+**Core flow:** `cli.py` → `detection.py` → `splitting.py` → `thumbnails.py`. `transcription.py` works on whole tapes on its own. `server.py` serves the result.
 
 - **cli.py**: Subcommand parsing (process, serve, preprocess, transcribe)
 - **detection.py**: Scene/black/audio detection, verification, find_cuts, detect_cuts
 - **dvclock.py**: Exact recording starts and dates from the clock in DV files (stdlib only, runs next to the files)
 - **splitting.py**: Split video at detected cut boundaries
 - **thumbnails.py**: Thumbnail and sprite generation
-- **transcription.py**: Whisper transcription
+- **transcription.py**: Speech on a whole tape: find speech, recognize it in pieces of up to 15 s, listen again where there is little text. Name hints were tried and dropped: the model invents them
 - **preprocess.py**: DV file preprocessing (deinterlace, convert to MP4)
 - **processing.py**: process_clips orchestration and convert_to_mp4
 - **utils.py**: Shared utilities (run_ffmpeg, get_video_duration, format_*)
@@ -51,7 +51,7 @@ Video processing pipeline that splits recordings at detected boundaries and serv
 1. Detection phase: FFmpeg analyzes video for scene changes, black frames, audio level changes
 2. `CutCandidate` scoring combines signals to find recording boundaries
 3. Split phase: FFmpeg segments video at cut points, converts to MP4
-4. Transcription: faster-whisper processes audio (Norwegian language hardcoded)
+4. Transcription: writes `transcript.json` per tape (Norwegian hardcoded)
 5. Serving: the app loads the whole library once and filters it in the browser
 
 **Output structure:**
@@ -62,7 +62,8 @@ output_dir/
     ├── splits.json        # Detected cuts
     ├── edits.json         # Names, tags, dates, corrected cuts
     ├── thumbs/
-    └── *.mp4, *.txt
+    ├── transcript.json    # What is said
+    └── *.mp4
 ```
 
-**Parallelization:** Uses ThreadPoolExecutor for FFmpeg operations, multiprocessing with spawn context for Whisper (each worker loads own model, ~3GB RAM each).
+**Parallelization:** Uses ThreadPoolExecutor for FFmpeg operations.

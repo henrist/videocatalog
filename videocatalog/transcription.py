@@ -1,83 +1,173 @@
-"""Whisper transcription for video clips."""
+"""What is said on a tape, with times. Uses Nordlyd, the National Library of Norway's speech model.
 
-import os
+Needs the `transcribe` extra: uv sync --extra transcribe
+"""
+
+import json
+import re
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 
-from .utils import has_content
+MODEL = "NbAiLab/nordlyd-asr-qwen1.7b-dec26preview"
+RATE = 16000
+MAX_SECS = 15.0  # longer pieces make the model skip speech
+JOIN_GAP = 1.2
+PAD = 0.35
+BATCH = 8
+MIN_CONFIDENCE = 0.5
 
-_whisper_model = None
-
-
-def get_whisper_model():
-    """Get or create the Whisper model (singleton per process)."""
-    global _whisper_model
-    if _whisper_model is None:
-        from faster_whisper import WhisperModel
-
-        print(f"  [pid {os.getpid()}] Loading Whisper large-v3 model...")
-        _whisper_model = WhisperModel("large-v3", device="auto", compute_type="auto")
-    return _whisper_model
+Piece = tuple[float, float]  # start and end in seconds
 
 
-def extract_audio(video_path: Path) -> Path:
-    """Extract audio from video to WAV for cleaner transcription."""
-    wav_path = video_path.with_suffix(".wav")
-    if wav_path.exists():
-        return wav_path
+def read_audio(path: Path):
+    import numpy as np
 
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-i",
-        str(video_path),
-        "-vn",
-        "-acodec",
-        "pcm_s16le",
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
-        str(wav_path),
-    ]
-    subprocess.run(cmd, capture_output=True)
-    return wav_path
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", str(RATE)]
+    pcm = subprocess.run([*cmd, "-f", "s16le", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(pcm, np.int16).astype(np.float32) / 32768
 
 
-def _transcribe_wav(wav_path: Path) -> str:
-    """Run Whisper transcription on a WAV file."""
-    model = get_whisper_model()
-    segments, _ = model.transcribe(
-        str(wav_path),
-        language="no",
-        beam_size=10,
-        vad_filter=True,
-        vad_parameters={"min_silence_duration_ms": 500},
+def join_speech(speech: list[Piece]) -> list[Piece]:
+    """Join bits of speech close to each other, so each piece has some context."""
+    pieces: list[Piece] = []
+    for start, end in speech:
+        if pieces and start - pieces[-1][1] <= JOIN_GAP and end - pieces[-1][0] <= MAX_SECS:
+            pieces[-1] = (pieces[-1][0], end)
+        else:
+            pieces.append((start, end))
+    return pieces
+
+
+def halves(audio, piece: Piece) -> list[Piece]:
+    """Cut a piece at the quietest moment near its middle."""
+    import numpy as np
+
+    start, end = piece
+    third = (end - start) / 3
+    window = RATE // 5
+    middle = np.abs(audio[int((start + third) * RATE) : int((end - third) * RATE)])
+    blocks = middle[: len(middle) // window * window].reshape(-1, window).mean(1)
+    at = start + third + (int(blocks.argmin()) + 0.5) * window / RATE
+    return [(start, at), (at, end)]
+
+
+def find_speech(audio) -> list[Piece]:
+    import torch
+    from silero_vad import get_speech_timestamps, load_silero_vad
+
+    found = get_speech_timestamps(
+        torch.from_numpy(audio),
+        load_silero_vad(onnx=True),
+        threshold=0.3,
+        min_silence_duration_ms=400,
+        speech_pad_ms=150,
+        max_speech_duration_s=MAX_SECS,
     )
-    return " ".join(seg.text.strip() for seg in segments)
+    return [(s["start"] / RATE, s["end"] / RATE) for s in found]
 
 
-def transcribe_from_wav(video_path: Path, wav_path: Path) -> str:
-    """Transcribe from pre-extracted WAV file. Deletes WAV when done."""
-    txt_path = video_path.with_suffix(".txt")
-
-    if has_content(txt_path):
-        wav_path.unlink(missing_ok=True)
-        return txt_path.read_text()
-
-    try:
-        text = _transcribe_wav(wav_path)
-        txt_path.write_text(text)
-        return text
-    except Exception as e:
-        print(f"    Error transcribing {video_path.name}: {e}")
-        return ""
-    finally:
-        wav_path.unlink(missing_ok=True)
+def split_lines(text: str, start: float, end: float) -> list[dict]:
+    """One line per sentence, sharing the time by length."""
+    sentences = re.split(r"(?<=[.!?…])\s+(?=[^\W\d_a-zæøå])", text)
+    per_char = (end - start) / sum(map(len, sentences))
+    lines = []
+    for sentence in sentences:
+        stop = start + len(sentence) * per_char
+        lines.append({"start": round(start, 2), "end": round(stop, 2), "text": sentence})
+        start = stop
+    return lines
 
 
-def transcribe_worker(args: tuple[str, str]) -> tuple[str, str]:
-    """Worker function for multiprocessing pool. Takes/returns strings for pickling."""
-    video_path_str, wav_path_str = args
-    transcript = transcribe_from_wav(Path(video_path_str), Path(wav_path_str))
-    return (video_path_str, transcript)
+class Transcriber:
+    def __init__(self) -> None:
+        import torch
+        from qwen_asr import Qwen3ASRModel
+
+        device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        if torch.backends.mps.is_available():
+            device = "mps"
+        wrapper = Qwen3ASRModel.from_pretrained(MODEL, dtype=torch.bfloat16, device_map=device)
+        self.model = wrapper.model.eval()
+        self.processor = wrapper.processor
+        self.processor.tokenizer.padding_side = "left"
+
+    def _recognize(self, pieces: list) -> Iterator[tuple[str, float]]:
+        """Text and confidence for each piece of audio."""
+        import torch
+
+        prompt = self.processor.apply_chat_template(
+            [
+                {"role": "system", "content": ""},
+                {"role": "user", "content": [{"type": "audio", "audio": None}]},
+            ],
+            tokenize=False,
+            add_generation_prompt=True,
+        )
+        tokenizer = self.processor.tokenizer
+        batch = self.processor(
+            text=[f"{prompt}language Norwegian<asr_text>"] * len(pieces),
+            audio=pieces,
+            sampling_rate=RATE,
+            return_tensors="pt",
+            padding=True,
+            truncation=False,
+        ).to(self.model.device)
+        batch["input_features"] = batch["input_features"].to(self.model.dtype)
+        with torch.inference_mode():
+            out = self.model.generate(
+                **batch,
+                do_sample=False,
+                max_new_tokens=200,
+                eos_token_id=tokenizer.eos_token_id,
+                pad_token_id=tokenizer.pad_token_id,
+                output_scores=True,
+            )
+        tokens = out.sequences[:, batch["input_ids"].shape[1] :]
+        chances = torch.stack(
+            [
+                s.float().softmax(-1).gather(1, tokens[:, i : i + 1])[:, 0]
+                for i, s in enumerate(out.scores)
+            ],
+            1,
+        )
+        for row, chance in zip(tokens, chances, strict=True):
+            real = (row != tokenizer.pad_token_id) & (row != tokenizer.eos_token_id)
+            text = tokenizer.decode(row[real], skip_special_tokens=True).strip()
+            confidence = chance[real].log().mean().exp().item() if real.any() else 0.0
+            yield text, confidence
+
+    def _listen(self, audio, pieces: list[Piece]) -> dict[Piece, tuple[str, float]]:
+        by_length = sorted(pieces, key=lambda p: p[1] - p[0])
+        heard = {}
+        for i in range(0, len(by_length), BATCH):
+            batch = by_length[i : i + BATCH]
+            clips = [audio[int(max(0, a - PAD) * RATE) : int((b + PAD) * RATE)] for a, b in batch]
+            heard |= zip(batch, self._recognize(clips), strict=True)
+        return heard
+
+    def transcribe(self, audio) -> list[dict]:
+        heard = self._listen(audio, join_speech(find_speech(audio)))
+        # With little text for its length, a piece often has more speech than the model wrote down.
+        thin = {
+            piece: halves(audio, piece)
+            for piece, (text, _) in heard.items()
+            if piece[1] - piece[0] > 5 and len(text) < 6 * (piece[1] - piece[0])
+        }
+        again = self._listen(audio, [half for both in thin.values() for half in both])
+        for piece, both in thin.items():
+            if sum(len(again[h][0]) for h in both) > len(heard[piece][0]):
+                del heard[piece]
+                heard |= {h: again[h] for h in both}
+        return [
+            {**line, "confidence": round(confidence, 2)}
+            for (start, end), (text, confidence) in sorted(heard.items())
+            if text and confidence >= MIN_CONFIDENCE
+            for line in split_lines(text, start, end)
+        ]
+
+
+def write_transcript(path: Path, lines: list[dict]) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"model": MODEL, "segments": lines}, ensure_ascii=False, indent=1))
+    tmp.replace(path)

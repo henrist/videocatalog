@@ -42,14 +42,15 @@ uv sync
 # Show available commands or help
 uv run videocatalog -h
 
-# Process a video file (full pipeline, outputs to ./output)
+# Process a video file (outputs to ./output)
 uv run videocatalog process video.avi
 
 # Preprocess DV files (deinterlace, convert to MP4)
 uv run videocatalog preprocess /path/to/dv --target-dir /path/to/mp4
 
-# Transcribe existing clips
-uv run videocatalog transcribe
+# Write down what is said on every tape
+uv sync --extra transcribe
+uv run videocatalog transcribe --tapes-dir /path/to/mp4
 
 # Build the web app (once, and after changes in web/)
 pnpm --dir web install && pnpm --dir web build
@@ -61,7 +62,7 @@ open http://localhost:8000
 
 ### Subcommands
 
-**`process INPUT`** - Full pipeline: detect → split → transcribe
+**`process INPUT`** - Find cuts, split into clips and make thumbnails
 - `--output-dir` - Output directory (default: output)
 - `--name` - Override output subdirectory name
 - `--min-confidence N` - Minimum score for cut detection (default: 12)
@@ -70,9 +71,7 @@ open http://localhost:8000
 - `--dry-run` - Show detected cuts without splitting
 - `--verbose` / `-v` - Show detailed detection info
 - `--force` - Reprocess even if already processed
-- `--skip-transcribe` - Skip whisper transcription
 - `--workers N` - Parallel workers for ffmpeg (default: auto)
-- `--transcribe-workers N` - Parallel Whisper instances (default: 1, ~3GB RAM each)
 
 **`serve`** - Start the web app
 - `--output-dir` - Clips and thumbnails, only read (default: output)
@@ -86,10 +85,12 @@ There is no login. Put it behind something that has one before exposing it.
 - `--workers N` - Parallel workers (default: auto)
 - `--type dv|film-scan` - Source type (default: auto-detect from extension)
 
-**`transcribe`** - Transcribe existing clips
+**`transcribe [TAPES...] --tapes-dir DIR`** - Write down what is said, tape by tape
 - `--output-dir` - Output directory (default: output)
-- `--workers N` - Parallel workers for ffmpeg (default: auto)
-- `--transcribe-workers N` - Parallel Whisper instances (default: 1)
+- `--data-dir` - Where to write transcripts (default: the output directory)
+- `--force` - Redo tapes that have a transcript
+
+Speech is Norwegian: it uses [Nordlyd](https://huggingface.co/NbAiLab/nordlyd-asr-qwen1.7b-dec26preview) from the National Library of Norway (a preview release, 4 GB download). A GPU or an Apple Silicon Mac is recommended.
 
 ## Docker
 

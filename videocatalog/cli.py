@@ -2,7 +2,6 @@
 
 import argparse
 import io
-import multiprocessing
 import os
 import shutil
 import sys
@@ -24,12 +23,10 @@ from .models import (
     VideoMetadata,
 )
 from .preprocess import preprocess_dv_file, preprocess_film_scan
-from .processing import convert_to_mp4, process_clips
+from .processing import process_clips
 from .splitting import split_video
-from .transcription import extract_audio, transcribe_from_wav, transcribe_worker
 from .utils import (
     format_time,
-    get_default_workers,
     get_video_duration,
     get_video_fps,
     parse_timestamp,
@@ -45,22 +42,6 @@ def detection_log_file(log_path: Path | None):
     else:
         with open(log_path, "w") as f:
             yield f
-
-
-def find_video_subdirs(output_dir: Path) -> list[tuple[Path, list[Path]]]:
-    """Find subdirectories containing video files."""
-    if not output_dir.exists():
-        print(f"Error: Output directory not found: {output_dir}", file=sys.stderr)
-        sys.exit(1)
-
-    subdirs = []
-    for subdir in sorted(output_dir.iterdir()):
-        if subdir.is_dir():
-            extensions = {".avi", ".mp4", ".mov", ".mkv", ".webm", ".wmv", ".flv"}
-            videos = [f for f in subdir.iterdir() if f.is_file() and f.suffix.lower() in extensions]
-            if videos:
-                subdirs.append((subdir, videos))
-    return subdirs
 
 
 def run_detection_with_logging(
@@ -168,7 +149,7 @@ def run_detection_with_logging(
 
 
 def cmd_process(args):
-    """Full pipeline: detect → split → transcribe."""
+    """Full pipeline: detect → split."""
     if not args.input.exists():
         print(f"Error: Input file not found: {args.input}", file=sys.stderr)
         sys.exit(1)
@@ -182,10 +163,8 @@ def cmd_process(args):
         return
 
     if video_subdir.exists() and args.force:
-        print(f"Removing existing output (keeping transcripts): {video_subdir}")
+        print(f"Removing existing output: {video_subdir}")
         for f in video_subdir.glob("*.mp4"):
-            f.unlink()
-        for f in video_subdir.glob("*.wav"):
             f.unlink()
         thumbs_dir = video_subdir / "thumbs"
         if thumbs_dir.exists():
@@ -289,9 +268,7 @@ def cmd_process(args):
         clips = process_clips(
             video_subdir,
             output_files,
-            transcribe=not args.skip_transcribe,
             workers=args.workers,
-            transcribe_workers=args.transcribe_workers,
             log=log,
         )
         metadata = VideoMetadata(
@@ -383,73 +360,29 @@ def cmd_preprocess(args):
 
 
 def cmd_transcribe(args):
-    """Transcribe existing clips in output directory."""
-    subdirs = find_video_subdirs(args.output_dir)
-    if not subdirs:
-        print("No video subdirectories found")
+    """Write down what is said on whole tapes."""
+    data_dir = args.data_dir or args.output_dir
+    videos = {p.stem: p for p in sorted(args.tapes_dir.rglob("*.mp4"))}
+    if unknown := set(args.tapes) - set(videos):
+        print(f"Error: No such tapes: {', '.join(sorted(unknown))}", file=sys.stderr)
         sys.exit(1)
+    todo = [
+        name
+        for name in args.tapes or videos
+        if args.force or not (data_dir / name / "transcript.json").exists()
+    ]
+    if not todo:
+        print("All tapes already transcribed")
+        return
 
-    ffmpeg_workers = args.workers if args.workers > 0 else get_default_workers()
-    transcribe_workers = args.transcribe_workers
-    total = sum(len(videos) for _, videos in subdirs)
-    print(f"Transcribing {total} videos in {len(subdirs)} subdirectories")
-    print(f"  ffmpeg workers={ffmpeg_workers}, transcribe workers={transcribe_workers}")
+    from .transcription import Transcriber, read_audio, write_transcript
 
-    for subdir, videos in subdirs:
-        print(f"\n{subdir.name}:")
-        mp4_files = [convert_to_mp4(v) for v in sorted(videos)]
-
-        # Filter to only files needing transcription
-        to_transcribe = [f for f in mp4_files if not f.with_suffix(".txt").exists()]
-        if not to_transcribe:
-            print("  All files already transcribed")
-        else:
-            # Phase 1: Extract audio in parallel
-            print(f"  Extracting audio for {len(to_transcribe)} files...")
-            wav_map = {}
-            with ThreadPoolExecutor(max_workers=ffmpeg_workers) as executor:
-                futures = {executor.submit(extract_audio, f): f for f in to_transcribe}
-                for future in as_completed(futures):
-                    mp4 = futures[future]
-                    try:
-                        wav_map[mp4] = future.result()
-                    except Exception as e:
-                        print(f"    Error extracting audio for {mp4.name}: {e}")
-
-            # Phase 2: Transcribe (parallel if workers > 1)
-            print(f"  Transcribing {len(wav_map)} files ({transcribe_workers} workers)...")
-            try:
-                if transcribe_workers == 1:
-                    for i, (mp4, wav) in enumerate(wav_map.items(), 1):
-                        print(f"    [{i}/{len(wav_map)}] {mp4.name}")
-                        transcribe_from_wav(mp4, wav)
-                else:
-                    work_items = [(str(mp4), str(wav)) for mp4, wav in wav_map.items()]
-                    ctx = multiprocessing.get_context("spawn")
-                    pool = ctx.Pool(processes=transcribe_workers)
-                    try:
-                        for i, (video_path_str, _) in enumerate(
-                            pool.imap_unordered(transcribe_worker, work_items), 1
-                        ):
-                            print(f"    [{i}/{len(wav_map)}] {Path(video_path_str).name}")
-                    finally:
-                        pool.close()
-                        pool.join()
-            except Exception:
-                for wav in wav_map.values():
-                    wav.unlink(missing_ok=True)
-                raise
-
-        metadata_path = subdir / "metadata.json"
-        if metadata_path.exists():
-            metadata = VideoMetadata.load(metadata_path)
-            for clip in metadata.clips:
-                txt_path = subdir / Path(clip.file).with_suffix(".txt").name
-                if txt_path.exists():
-                    clip.transcript = txt_path.read_text()
-            metadata.save(metadata_path)
-
-    print("\nDone!")
+    transcriber = Transcriber()
+    for i, name in enumerate(todo, 1):
+        lines = transcriber.transcribe(read_audio(videos[name]))
+        (data_dir / name).mkdir(exist_ok=True)
+        write_transcript(data_dir / name / "transcript.json", lines)
+        print(f"[{i}/{len(todo)}] {name}: {len(lines)} lines", flush=True)
 
 
 def cmd_frames(args):
@@ -518,7 +451,7 @@ def main():
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # process subcommand
-    p_process = subparsers.add_parser("process", help="Full pipeline: detect → split → transcribe")
+    p_process = subparsers.add_parser("process", help="Full pipeline: detect → split")
     p_process.add_argument("input", type=Path, help="Input video file")
     p_process.add_argument(
         "--output-dir", type=Path, default=Path("output"), help="Output directory (default: output)"
@@ -554,18 +487,11 @@ def main():
     p_process.add_argument(
         "--force", action="store_true", help="Force reprocessing even if already processed"
     )
-    p_process.add_argument("--skip-transcribe", action="store_true", help="Skip transcription step")
     p_process.add_argument(
         "--workers",
         type=int,
         default=0,
         help="Number of parallel workers for ffmpeg (default: auto)",
-    )
-    p_process.add_argument(
-        "--transcribe-workers",
-        type=int,
-        default=1,
-        help="Number of parallel Whisper workers (default: 1, ~3GB RAM each)",
     )
     p_process.set_defaults(func=cmd_process)
 
@@ -605,21 +531,19 @@ def main():
     p_preprocess.set_defaults(func=cmd_preprocess)
 
     # transcribe subcommand
-    p_transcribe = subparsers.add_parser("transcribe", help="Transcribe existing clips")
+    p_transcribe = subparsers.add_parser("transcribe", help="Transcribe whole tapes")
+    p_transcribe.add_argument("tapes", nargs="*", help="Tapes to transcribe (default: all new)")
+    p_transcribe.add_argument(
+        "--tapes-dir", type=Path, required=True, help="Directory with one MP4 per tape"
+    )
     p_transcribe.add_argument(
         "--output-dir", type=Path, default=Path("output"), help="Output directory (default: output)"
     )
     p_transcribe.add_argument(
-        "--workers",
-        type=int,
-        default=0,
-        help="Number of parallel workers for ffmpeg (default: auto)",
+        "--data-dir", type=Path, help="Where to write transcripts (default: the output directory)"
     )
     p_transcribe.add_argument(
-        "--transcribe-workers",
-        type=int,
-        default=1,
-        help="Number of parallel Whisper workers (default: 1, ~3GB RAM each)",
+        "--force", action="store_true", help="Redo tapes that have a transcript"
     )
     p_transcribe.set_defaults(func=cmd_transcribe)
 

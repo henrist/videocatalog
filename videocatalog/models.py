@@ -15,7 +15,7 @@ class ClipInfo(BaseModel):
     thumbs: list[str]
     sprite: str | None = None
     duration: str
-    transcript: str
+    transcript: str = ""
 
 
 class VideoMetadata(BaseModel):
