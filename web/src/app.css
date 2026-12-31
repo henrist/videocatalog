@@ -1117,6 +1117,10 @@ textarea::placeholder {
   color: #2a1c26;
   font-weight: 600;
 }
+.playing .toast {
+  top: calc(76px + env(safe-area-inset-top));
+  bottom: auto;
+}
 .toast button {
   color: #b32416;
   font-weight: 700;

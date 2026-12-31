@@ -18,7 +18,11 @@ export function DetailsSheet({ target, onClose }: { target: Range | Tape; onClos
   const [d, setD] = useState<Details>(existing ?? emptyDetails)
   const [tag, setTag] = useState("")
   const set = (patch: Partial<Details>) => setD({ ...d, ...patch })
-  useEffect(() => dialog.current?.showModal(), [])
+  const name = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+    name.current?.focus()
+  }, [])
 
   const add = (name: string) => {
     const clean = name.trim()
@@ -26,7 +30,10 @@ export function DetailsSheet({ target, onClose }: { target: Range | Tape; onClos
     setTag("")
   }
   const typed = tag.trim().toLocaleLowerCase("nb")
+  const tape = isTape(target) ? target : target.tape
+  const nearby = new Set(tape.edits.moments.flatMap((m) => m.tags))
   const suggestions = [...lib.tags.keys()]
+    .sort((a, b) => Number(nearby.has(b)) - Number(nearby.has(a)))
     .filter((t) => !d.tags.includes(t) && t.toLocaleLowerCase("nb").includes(typed))
     .slice(0, typed ? 8 : 14)
   const validDate = !d.date || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(d.date)
@@ -61,7 +68,7 @@ export function DetailsSheet({ target, onClose }: { target: Range | Tape; onClos
         <label>
           Name
           <input
-            autoFocus
+            ref={name}
             value={d.title ?? ""}
             onChange={(e) => set({ title: e.target.value })}
             placeholder={isTape(target) ? (target.info.label ?? "") : "What is happening?"}

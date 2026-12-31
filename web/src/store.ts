@@ -76,6 +76,8 @@ export function editTape(tapeId: string, change: (edits: Edits) => Edits, done?:
       replaceTape(await res.json())
       if (done)
         notify(done, () => editTape(tapeId, (now) => ({ ...before, rev: now.rev }), "Undone"))
+      // Undo brings back everything from before its change, so it must not outlive the next one.
+      else if (toast.get()?.undo) toast.set(null)
     } else if (res?.status === 409) {
       replaceTape(await (await fetch(`/api/tapes/${tapeId}`)).json())
       notify("Changed on another device. Showing the latest, please try again.")
