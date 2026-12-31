@@ -1,95 +1,179 @@
-"""FastAPI server for editing video metadata."""
+"""The catalog's HTTP API, plus the web app and media files."""
 
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
-from .gallery import generate_gallery
-from .models import UserEditsFile
+from .catalog import Tape, load_tape
+from .edits import Edits, StaleEditsError, save_edits
+from .search import TranscriptIndex
 
-app = FastAPI(title="Video Catalog")
-
-
-@app.get("/")
-async def index():
-    """Serve the gallery HTML, optionally regenerating first."""
-    if not hasattr(app.state, "output_dir"):
-        raise HTTPException(500, "Server not configured")
-    if getattr(app.state, "regenerate", False):
-        generate_gallery(app.state.output_dir)
-    gallery_path = app.state.output_dir / "gallery.html"
-    if not gallery_path.exists():
-        raise HTTPException(404, "Gallery not found")
-    return FileResponse(gallery_path)
+WEB_DIR = Path(__file__).parent / "web"
+MAX_EXPORT_SECS = 3 * 3600
 
 
-def _get_video_dir(video_name: str) -> Path:
-    """Get video directory, validating it exists and is within output_dir."""
-    if not hasattr(app.state, "output_dir"):
-        raise HTTPException(500, "Server not configured")
-
-    output_dir = app.state.output_dir.resolve()
-    video_dir = (output_dir / video_name).resolve()
-    if not video_dir.is_relative_to(output_dir):
-        raise HTTPException(400, "Invalid video name")
-    if not video_dir.is_dir():
-        raise HTTPException(404, f"Video not found: {video_name}")
-    return video_dir
+@dataclass
+class Config:
+    output_dir: Path  # clips and thumbnails, only read
+    data_dir: Path  # edits and everything derived
+    tapes_dir: Path | None = None  # one MP4 per tape
 
 
-@app.get("/api/edits/{video_name}")
-async def get_edits(video_name: str) -> dict:
-    """Get user edits for a video."""
-    video_dir = _get_video_dir(video_name)
+@dataclass
+class Library:
+    """Tapes kept in memory, re-read only when their files change."""
 
-    edits_path = video_dir / "user_edits.json"
-    if edits_path.exists():
-        return UserEditsFile.load(edits_path).model_dump()
-    return UserEditsFile().model_dump()
+    config: Config
+    _tapes: dict[str, tuple[tuple, Tape]] = field(default_factory=dict)
+    _videos: dict[str, Path] | None = None
+
+    @property
+    def videos(self) -> dict[str, Path]:
+        if self._videos is None:
+            root = self.config.tapes_dir
+            self._videos = {p.stem: p for p in root.rglob("*.mp4")} if root else {}
+        return self._videos
+
+    def get(self, tape_id: str) -> Tape:
+        tape_dir = self.config.data_dir / tape_id
+        if tape_dir.parent != self.config.data_dir or not tape_dir.is_dir():
+            raise HTTPException(404, "Unknown tape")
+        names = ("splits.json", "edits.json", "info.json", "clock.json", "transcript.json")
+        files = [tape_dir / n for n in names]
+        stamp = tuple(f.stat().st_mtime_ns if f.exists() else 0 for f in files)
+        cached = self._tapes.get(tape_id)
+        if cached and cached[0] == stamp:
+            return cached[1]
+        tape = load_tape(tape_dir)
+        if not tape:
+            raise HTTPException(404, "Unknown tape")
+        tape.video = tape_id in self.videos
+        self._tapes[tape_id] = (stamp, tape)
+        return tape
+
+    def all(self) -> list[Tape]:
+        tapes = []
+        for d in sorted(self.config.data_dir.iterdir()):
+            if d.is_dir():
+                try:
+                    tapes.append(self.get(d.name))
+                except HTTPException:
+                    continue
+        return tapes
 
 
-@app.put("/api/edits/{video_name}")
-async def save_edits(video_name: str, edits: UserEditsFile) -> dict:
-    """Save user edits for a video and regenerate gallery."""
-    video_dir = _get_video_dir(video_name)
-
-    edits_path = video_dir / "user_edits.json"
-    edits.save(edits_path)
-
-    generate_gallery(app.state.output_dir)
-
-    return {"status": "ok"}
+class ExportRequest(BaseModel):
+    tape: str
+    start: float = Field(ge=0)
+    end: float
 
 
-def create_app(directory: Path, regenerate: bool = False) -> FastAPI:
-    """Create app with static files mounted."""
-    app.state.output_dir = directory.resolve()
-    app.state.regenerate = regenerate
+def create_app(config: Config) -> FastAPI:
+    app = FastAPI(title="Video Catalog")
+    app.add_middleware(GZipMiddleware, minimum_size=2000)  # ty: ignore[invalid-argument-type]
+    library = Library(config)
+    transcripts = TranscriptIndex(config.data_dir)
 
-    # Track mounted routes to avoid duplicates on repeated calls
-    mounted = getattr(app.state, "mounted_routes", set())
+    @app.get("/api/library")
+    def get_library() -> list[Tape]:
+        return library.all()
 
-    # Mount static files for video subdirs (must be after API routes)
-    for subdir in app.state.output_dir.iterdir():
-        if subdir.is_dir() and subdir.name not in mounted:
-            app.mount(f"/{subdir.name}", StaticFiles(directory=subdir), name=subdir.name)
-            mounted.add(subdir.name)
+    @app.get("/api/tapes/{tape_id}")
+    def get_tape(tape_id: str) -> Tape:
+        return library.get(tape_id)
 
-    app.state.mounted_routes = mounted
+    @app.put("/api/tapes/{tape_id}/edits")
+    def put_edits(tape_id: str, edits: Edits) -> Tape:
+        library.get(tape_id)
+        try:
+            save_edits(config.data_dir / tape_id, edits)
+        except StaleEditsError:
+            raise HTTPException(409, "This tape was changed somewhere else") from None
+        return library.get(tape_id)
+
+    @app.get("/api/tapes/{tape_id}/transcript")
+    def get_transcript(tape_id: str) -> list[dict]:
+        library.get(tape_id)
+        return transcripts.lines(tape_id)
+
+    @app.get("/api/search")
+    def search(q: str = Query(min_length=2, max_length=200)) -> list[dict]:
+        return transcripts.search(q)
+
+    @app.post("/api/export")
+    def export(req: ExportRequest) -> Response:
+        """One MP4 for any stretch of tape, for sending to others."""
+        library.get(req.tape)
+        source = library.videos.get(req.tape)
+        length = req.end - req.start
+        if not source or not 0 < length <= MAX_EXPORT_SECS:
+            raise HTTPException(400, "Cannot export this stretch")
+        exports = config.data_dir / req.tape / "exports"
+        exports.mkdir(exist_ok=True)
+        path = exports / f"{req.start:.2f}-{req.end:.2f}.mp4"
+        if not path.exists():
+            with tempfile.TemporaryDirectory(dir=exports) as tmp:
+                out = Path(tmp) / "clip.mp4"
+                cmd = ["ffmpeg", "-v", "error", "-ss", str(req.start), "-i", str(source)]
+                cmd += ["-t", str(length), "-c:v", "libx264", "-preset", "veryfast", "-crf", "21"]
+                cmd += ["-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k"]
+                cmd += ["-movflags", "+faststart", str(out)]
+                result = subprocess.run(cmd, capture_output=True, text=True)
+                if result.returncode:
+                    raise HTTPException(500, "Export failed")
+                out.rename(path)
+        return FileResponse(path, media_type="video/mp4", filename=f"{req.tape}.mp4")
+
+    def media(root: Path, name: str) -> FileResponse:
+        path = (root / name).resolve()
+        if not path.is_relative_to(root.resolve()) or not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, headers={"Cache-Control": "private, max-age=2592000"})
+
+    @app.get("/media/tapes/{tape_id}.mp4")
+    def tape_video(tape_id: str) -> FileResponse:
+        path = library.videos.get(tape_id)
+        if not path:
+            raise HTTPException(404)
+        return FileResponse(path, headers={"Cache-Control": "private, max-age=2592000"})
+
+    @app.get("/media/clips/{tape_id}/{name}")
+    def clip_video(tape_id: str, name: str) -> FileResponse:
+        library.get(tape_id)
+        return media(config.output_dir / tape_id, name)
+
+    @app.get("/media/thumbs/{tape_id}/{name}")
+    def thumb(tape_id: str, name: str) -> FileResponse:
+        library.get(tape_id)
+        local = config.data_dir / tape_id / "thumbs"
+        root = local if (local / name).exists() else config.output_dir / tape_id / "thumbs"
+        return media(root, name)
+
+    @app.get("/{path:path}")
+    def web(path: str, request: Request) -> FileResponse:
+        if path.startswith(("api/", "media/")):
+            raise HTTPException(404)
+        file = (WEB_DIR / path).resolve()
+        if path and file.is_relative_to(WEB_DIR) and file.is_file():
+            hashed = path.startswith("assets/")
+            cache = "public, max-age=31536000, immutable" if hashed else "no-cache"
+            return FileResponse(file, headers={"Cache-Control": cache})
+        index = WEB_DIR / "index.html"
+        if not index.exists():
+            raise HTTPException(503, "The web app is not built. Run: pnpm --dir web build")
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
     return app
 
 
-def run_server(
-    directory: Path, host: str = "127.0.0.1", port: int = 8000, regenerate: bool = False
-):
-    """Run the server."""
+def run_server(config: Config, host: str = "127.0.0.1", port: int = 8000) -> None:
     import uvicorn
 
-    create_app(directory, regenerate)
-
-    print(f"Serving gallery at http://{host}:{port}")
-    if regenerate:
-        print("Gallery will regenerate on each page load")
-    uvicorn.run(app, host=host, port=port)
+    print(f"Serving catalog at http://{host}:{port}")
+    uvicorn.run(create_app(config), host=host, port=port, log_level="warning")

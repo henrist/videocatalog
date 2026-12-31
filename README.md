@@ -1,8 +1,8 @@
 # videocatalog
 
-Turn hours of old video camera footage into a searchable gallery.
+Turn hours of old video camera footage into something you want to browse.
 
-Automatically detects recording boundaries, splits into clips, transcribes audio, and generates a web page where you can browse thumbnails, search transcripts, and play clips.
+Detects where recordings start and stop, splits tapes into clips, transcribes speech, and serves a web app for exploring it all by year, event, person or what was said. The app installs on phones and computers, and you can name, tag, hide, cut and join clips while you watch.
 
 ## Preprocessing
 
@@ -51,20 +51,17 @@ uv run videocatalog preprocess /path/to/dv --target-dir /path/to/mp4
 # Transcribe existing clips
 uv run videocatalog transcribe
 
-# Regenerate gallery only
-uv run videocatalog gallery
+# Build the web app (once, and after changes in web/)
+pnpm --dir web install && pnpm --dir web build
 
-# View gallery (read-only)
-open output/gallery.html
-
-# View and edit (start server, then open browser)
-uv run videocatalog serve --regenerate
+# Browse and edit
+uv run videocatalog serve
 open http://localhost:8000
 ```
 
 ### Subcommands
 
-**`process INPUT`** - Full pipeline: detect → split → transcribe → gallery
+**`process INPUT`** - Full pipeline: detect → split → transcribe
 - `--output-dir` - Output directory (default: output)
 - `--name` - Override output subdirectory name
 - `--min-confidence N` - Minimum score for cut detection (default: 12)
@@ -77,10 +74,13 @@ open http://localhost:8000
 - `--workers N` - Parallel workers for ffmpeg (default: auto)
 - `--transcribe-workers N` - Parallel Whisper instances (default: 1, ~3GB RAM each)
 
-**`serve`** - Start web server for viewing and editing
-- `--output-dir` - Output directory (default: output)
+**`serve`** - Start the web app
+- `--output-dir` - Clips and thumbnails, only read (default: output)
+- `--data-dir` - Edits and derived data, one directory per tape (default: the output directory)
+- `--tapes-dir` - One MP4 per tape. Needed to watch uncut tapes, play joined clips and export events
 - `--host` / `--port` - Server bind options (default: 127.0.0.1:8000)
-- `--regenerate` - Regenerate gallery HTML on each page load
+
+There is no login. Put it behind something that has one before exposing it.
 
 **`preprocess INPUT --target-dir DIR`** - Convert DV/film scan files to MP4
 - `--workers N` - Parallel workers (default: auto)
@@ -91,19 +91,29 @@ open http://localhost:8000
 - `--workers N` - Parallel workers for ffmpeg (default: auto)
 - `--transcribe-workers N` - Parallel Whisper instances (default: 1)
 
-**`gallery`** - Regenerate gallery.html only
-- `--output-dir` - Output directory (default: output)
-
 ## Docker
 
 ```bash
 ./scripts/docker-build.sh
 ./scripts/docker-run.sh --mount /path/to/videos -- process /path/to/videos/video.avi
-./scripts/docker-run.sh -- gallery
 ./scripts/docker-serve.sh
 ```
 
+## Data
+
+Each tape has a directory in the data directory:
+
+- `splits.json` - detected cuts, and the signals behind them
+- `edits.json` - names, tags, dates and corrected cuts. Everything is tied to time on the tape, so it survives new cuts. Earlier versions are kept in `history/`
+- `info.json` - optional: `label`, `format`, `date_from`, `date_to`, `duration`
+- `clock.json` - optional: when each stretch was filmed, from the camera's clock
+- `transcript.json` - optional: what is said, with times
+
+Older `user_edits.json` files are converted when first read, and never changed.
+
 ## Testing
+
+`uv run pytest` covers edits, clips and the API with made-up data.
 
 Regression tests validate the scene detection algorithm against known videos.
 

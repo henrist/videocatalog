@@ -9,7 +9,9 @@ If `CLAUDE.local.md` exists, read it too: machine-specific context, never commit
 ```bash
 uv sync                                    # Install dependencies
 uv run videocatalog process video.avi      # Process video (outputs to ./output)
-uv run videocatalog serve                  # Start edit server
+uv run videocatalog serve                  # Start the web app
+pnpm --dir web build                       # Build the web app into videocatalog/web
+pnpm --dir web dev                         # Web app with live reload, needs serve on port 8000
 ```
 
 **Docs:** CLI options documented in README.md - update when changing arguments.
@@ -19,16 +21,17 @@ uv run videocatalog serve                  # Start edit server
 Always run before committing:
 
 ```bash
-uv run ruff format . && uv run ruff check . && uv run ty check
+uv run ruff format . && uv run ruff check . && uv run ty check && uv run pytest tests/test_catalog.py
+pnpm --dir web check   # after changes in web/
 ```
 
 ## Architecture
 
-Video processing pipeline that splits recordings at detected boundaries and generates a searchable web gallery.
+Video processing pipeline that splits recordings at detected boundaries and serves them in a web app for browsing and editing.
 
-**Core flow:** `cli.py` → `detection.py` → `splitting.py` → `transcription.py` → `gallery.py`
+**Core flow:** `cli.py` → `detection.py` → `splitting.py` → `transcription.py`. `server.py` then serves the result.
 
-- **cli.py**: Subcommand parsing (process, serve, preprocess, transcribe, gallery)
+- **cli.py**: Subcommand parsing (process, serve, preprocess, transcribe)
 - **detection.py**: Scene/black/audio detection, verification, find_cuts, detect_cuts
 - **splitting.py**: Split video at detected cut boundaries
 - **thumbnails.py**: Thumbnail and sprite generation
@@ -36,8 +39,11 @@ Video processing pipeline that splits recordings at detected boundaries and gene
 - **preprocess.py**: DV file preprocessing (deinterlace, convert to MP4)
 - **processing.py**: process_clips orchestration and convert_to_mp4
 - **utils.py**: Shared utilities (run_ffmpeg, get_video_duration, format_*)
-- **gallery.py**: Generates single-file HTML gallery with embedded JavaScript for search/filtering
-- **server.py**: FastAPI server for editing tags/year metadata, serves static video files
+- **edits.py**: Hand-made edits per tape, tied to time rather than clips. Also converts the old format
+- **catalog.py**: Combines detected cuts, edits and known dates into the library
+- **search.py**: Search in transcripts
+- **server.py**: FastAPI: library, edits, search, export and media. Serves the built web app
+- **web/**: The app (React, TypeScript, Vite). `model.ts` derives everything browsable from the library, `store.ts` holds state and saves edits
 - **models.py**: Pydantic models for all data structures (clips, metadata, user edits, cut candidates)
 
 **Data flow:**
@@ -45,15 +51,15 @@ Video processing pipeline that splits recordings at detected boundaries and gene
 2. `CutCandidate` scoring combines signals to find recording boundaries
 3. Split phase: FFmpeg segments video at cut points, converts to MP4
 4. Transcription: faster-whisper processes audio (Norwegian language hardcoded)
-5. Gallery generation: Creates HTML with thumbnails, transcripts, Fuse.js search
+5. Serving: the app loads the whole library once and filters it in the browser
 
 **Output structure:**
 ```
 output_dir/
-├── gallery.html
 └── video_name/
     ├── metadata.json      # ClipInfo list
-    ├── user_edits.json    # Tags, year, descriptions
+    ├── splits.json        # Detected cuts
+    ├── edits.json         # Names, tags, dates, corrected cuts
     ├── thumbs/
     └── *.mp4, *.txt
 ```

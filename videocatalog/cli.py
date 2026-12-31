@@ -12,7 +12,6 @@ from datetime import datetime
 from pathlib import Path
 
 from .detection import detect_cuts
-from .gallery import generate_gallery
 from .models import (
     AudioChange,
     BlackDetection,
@@ -169,7 +168,7 @@ def run_detection_with_logging(
 
 
 def cmd_process(args):
-    """Full pipeline: detect → split → transcribe → gallery."""
+    """Full pipeline: detect → split → transcribe."""
     if not args.input.exists():
         print(f"Error: Input file not found: {args.input}", file=sys.stderr)
         sys.exit(1)
@@ -180,8 +179,6 @@ def cmd_process(args):
 
     if metadata_path.exists() and not args.force:
         print(f"Already processed: {video_name} (use --force to reprocess)")
-        print("Regenerating gallery...")
-        generate_gallery(args.output_dir, transcribe=not args.skip_transcribe)
         return
 
     if video_subdir.exists() and args.force:
@@ -302,19 +299,25 @@ def cmd_process(args):
         )
         metadata.save(metadata_path)
 
-        generate_gallery(args.output_dir, transcribe=not args.skip_transcribe, log=log)
         log("")
         log("Done!")
 
 
 def cmd_serve(args):
-    """Start web server for viewing and editing."""
-    from .server import run_server
+    """Start the web app."""
+    from .server import Config, run_server
 
-    if not args.output_dir.exists():
-        print(f"Error: Output directory not found: {args.output_dir}", file=sys.stderr)
-        sys.exit(1)
-    run_server(args.output_dir, host=args.host, port=args.port, regenerate=args.regenerate)
+    data_dir = args.data_dir or args.output_dir
+    for path in (args.output_dir, data_dir, args.tapes_dir):
+        if path and not path.is_dir():
+            print(f"Error: Directory not found: {path}", file=sys.stderr)
+            sys.exit(1)
+    config = Config(
+        output_dir=args.output_dir.resolve(),
+        data_dir=data_dir.resolve(),
+        tapes_dir=args.tapes_dir.resolve() if args.tapes_dir else None,
+    )
+    run_server(config, host=args.host, port=args.port)
 
 
 def cmd_preprocess(args):
@@ -449,15 +452,6 @@ def cmd_transcribe(args):
     print("\nDone!")
 
 
-def cmd_gallery(args):
-    """Regenerate gallery.html only."""
-    if not args.output_dir.exists():
-        print(f"Error: Output directory not found: {args.output_dir}", file=sys.stderr)
-        sys.exit(1)
-    generate_gallery(args.output_dir)
-    print("Done!")
-
-
 def cmd_frames(args):
     """Extract frames at a specific timestamp for debugging."""
     if not args.input.exists():
@@ -519,14 +513,12 @@ def cmd_frames(args):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Video catalog: split recordings, transcribe, and generate gallery"
+        description="Video catalog: split recordings, transcribe and browse them"
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     # process subcommand
-    p_process = subparsers.add_parser(
-        "process", help="Full pipeline: detect → split → transcribe → gallery"
-    )
+    p_process = subparsers.add_parser("process", help="Full pipeline: detect → split → transcribe")
     p_process.add_argument("input", type=Path, help="Input video file")
     p_process.add_argument(
         "--output-dir", type=Path, default=Path("output"), help="Output directory (default: output)"
@@ -578,14 +570,19 @@ def main():
     p_process.set_defaults(func=cmd_process)
 
     # serve subcommand
-    p_serve = subparsers.add_parser("serve", help="Start web server for viewing and editing")
+    p_serve = subparsers.add_parser("serve", help="Start the web app")
     p_serve.add_argument(
         "--output-dir", type=Path, default=Path("output"), help="Output directory (default: output)"
     )
     p_serve.add_argument("--host", default="127.0.0.1", help="Host (default: 127.0.0.1)")
     p_serve.add_argument("--port", type=int, default=8000, help="Port (default: 8000)")
     p_serve.add_argument(
-        "--regenerate", action="store_true", help="Regenerate gallery HTML on each page load"
+        "--data-dir",
+        type=Path,
+        help="Where edits and derived data live (default: the output directory)",
+    )
+    p_serve.add_argument(
+        "--tapes-dir", type=Path, help="Directory with one MP4 per tape, for seamless playback"
     )
     p_serve.set_defaults(func=cmd_serve)
 
@@ -625,13 +622,6 @@ def main():
         help="Number of parallel Whisper workers (default: 1, ~3GB RAM each)",
     )
     p_transcribe.set_defaults(func=cmd_transcribe)
-
-    # gallery subcommand
-    p_gallery = subparsers.add_parser("gallery", help="Regenerate gallery.html only")
-    p_gallery.add_argument(
-        "--output-dir", type=Path, default=Path("output"), help="Output directory (default: output)"
-    )
-    p_gallery.set_defaults(func=cmd_gallery)
 
     # frames subcommand
     p_frames = subparsers.add_parser("frames", help="Extract frames at timestamp for debugging")
