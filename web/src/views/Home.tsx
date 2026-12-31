@@ -2,7 +2,7 @@ import { useMemo, useState } from "react"
 import { formatHours, yearOf } from "../dates"
 import { Icon } from "../icons"
 import { toScenes, useList } from "../looks"
-import { shuffled, tapeTitle, totalLength, watchable } from "../model"
+import { best, shuffled, tapeTitle, totalLength, watchable } from "../model"
 import { play, useLibrary } from "../store"
 import type { Clip } from "../types"
 import { Button, ClipCard, EventCard, Frames, go, Row, TagLink } from "../ui"
@@ -13,17 +13,20 @@ import { YearBars } from "./Years"
 export const caption = (c: Clip) => c.title ?? (c.tags.join(", ") || tapeTitle(c.tape))
 
 function Hero({ pool }: { pool: Clip[] }) {
-  const [picks] = useState(() => shuffled(pool))
+  const [picks] = useState(() => shuffled(best(pool, 400)))
   const [n, setN] = useState(0)
   const clip = picks[n % picks.length]
   if (!clip) return null
-  const middle = clip.start + Math.min(20, (clip.end - clip.start) * 0.3)
+  const middle = Math.max(
+    clip.start,
+    (clip.poster ?? clip.start + Math.min(20, (clip.end - clip.start) * 0.3)) - 1,
+  )
   const src = clip.file
     ? `/media/clips/${clip.tape.id}/${clip.file}#t=${(middle - clip.start).toFixed(1)}`
     : `/media/tapes/${clip.tape.id}.mp4#t=${middle.toFixed(1)}`
   return (
     <section className="hero">
-      <Frames clip={clip} at={(middle - clip.start) / (clip.end - clip.start)} scrub={false} />
+      <Frames clip={clip} scrub={false} />
       <video key={clip.key} src={src} autoPlay muted loop playsInline />
       <div className="hero-text">
         <h1>{clip.when ? clip.when.text : tapeTitle(clip.tape)}</h1>
@@ -45,7 +48,7 @@ function seasonal(clips: Clip[]) {
   const now = new Date()
   const today = now.getMonth() / 12 + (now.getDate() - 1) / 372
   return clips
-    .filter((c) => c.when && !c.when.approx && c.when.value % 1 !== 0)
+    .filter((c) => c.when?.day)
     .map((c) => {
       const d = Math.abs(((c.when?.value ?? 0) % 1) - today)
       return { c, distance: Math.min(d, 1 - d) }
@@ -72,7 +75,7 @@ function Themes() {
     <Row title="What there is to see">
       {themes.map(({ name, count, clip, time }) => (
         <a key={name} className="theme" href={`/theme/${encodeURIComponent(name)}`} onClick={go}>
-          <Frames clip={clip} at={(time - clip.start) / (clip.end - clip.start)} scrub={false} />
+          <Frames clip={clip} at={time} scrub={false} />
           <b>{name}</b>
           <small>{count} clips</small>
         </a>

@@ -253,7 +253,7 @@ export function Player({
     >
       {!ready && (
         <div className="poster">
-          <Frames clip={clip} at={(target - clip.start) / (clip.end - clip.start)} scrub={false} />
+          <Frames clip={clip} at={target} scrub={false} />
         </div>
       )}
       {!media && <p className="notice">This part of the tape has no video file yet.</p>}

@@ -16,11 +16,14 @@ const covers = (m: Moment, a: number, b: number) => m.start <= (a + b) / 2 && (a
 export const sameRange = (m: Moment, a: number, b: number) =>
   Math.abs(m.start - a) <= SAME && Math.abs(m.end - b) <= SAME
 
-function clipWhen(tape: Tape, moments: Moment[], start: number): When | null {
+function clipWhen(tape: Tape, moments: Moment[], start: number, end: number): When | null {
   const dated = moments.find((m) => m.date)
   if (dated?.date) return when(dated.date, dated.approx)
   const filmed = tape.recordings.find((r) => r.start <= start + 1 && start < r.end)
   if (filmed) return when(filmed.filmed.slice(0, 10))
+  // Whoever films says the date when a new day begins, so it holds until the next one.
+  const said = tape.spoken.findLast((d) => d.time < end)
+  if (said) return when(said.date, said.time < start)
   const { date, approx } = tape.edits.tape
   if (date) return when(date, approx)
   const { date_from, date_to } = tape.info
@@ -38,7 +41,7 @@ export function tapeClips(tape: Tape): Clip[] {
       tape,
       index,
       tags: [...new Set([...own.flatMap((m) => m.tags), ...whole.tags])],
-      when: clipWhen(tape, own, c.start),
+      when: clipWhen(tape, own, c.start, c.end),
       title: own.find((m) => m.title)?.title ?? null,
       hidden: own.find((m) => m.hidden)?.hidden ?? whole.hidden ?? (c.blank ? "noise" : null),
       favorite: own.some((m) => m.favorite),
@@ -85,6 +88,7 @@ export interface Library {
   events: Event[]
   tags: Map<string, Clip[]>
   years: Map<number, Clip[]>
+  days: Map<string, Clip[]>
 }
 
 export function buildLibrary(tapes: Tape[], previous?: Library): Library {
@@ -97,6 +101,7 @@ export function buildLibrary(tapes: Tape[], previous?: Library): Library {
   const visible = clips.filter((c) => !c.hidden && c.tape.split)
   const tags = new Map<string, Clip[]>()
   const years = new Map<number, Clip[]>()
+  const days = new Map<string, Clip[]>()
   const add = <K>(map: Map<K, Clip[]>, key: K, clip: Clip) => {
     const list = map.get(key)
     if (list) list.push(clip)
@@ -104,6 +109,7 @@ export function buildLibrary(tapes: Tape[], previous?: Library): Library {
   }
   for (const clip of visible) {
     for (const tag of clip.tags) add(tags, tag, clip)
+    if (clip.when?.day) add(days, clip.when.day, clip)
     if (clip.when) add(years, Math.floor(clip.when.value + 1e-9), clip)
   }
   const byDate = (a: { when: When | null }, b: { when: When | null }) =>
@@ -116,6 +122,7 @@ export function buildLibrary(tapes: Tape[], previous?: Library): Library {
     events: tapes.flatMap((t) => tapeEvents(t, byTape.get(t.id) ?? [])).sort(byDate),
     tags: new Map([...tags].sort((a, b) => b[1].length - a[1].length)),
     years: new Map([...years].sort((a, b) => a[0] - b[0])),
+    days: new Map([...days].sort((a, b) => a[0].localeCompare(b[0]))),
   }
 }
 
@@ -135,3 +142,11 @@ export function shuffled<T>(items: T[]): T[] {
 
 /** Clips long enough to be worth showing on their own. */
 export const watchable = (clips: Clip[]) => clips.filter((c) => c.end - c.start >= 6)
+
+/** The clips that represent a group best: people in view if that is known, else the longest. */
+export function best(clips: Clip[], count: number): Clip[] {
+  const score = (c: Clip) => (c.blank ? -2 : (c.lovely ?? -1))
+  return [...clips]
+    .sort((a, b) => score(b) - score(a) || b.end - b.start - (a.end - a.start))
+    .slice(0, count)
+}

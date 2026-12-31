@@ -242,8 +242,6 @@ nav.main [aria-current] .icon {
 }
 .hero .frames {
   background: none;
-  filter: blur(8px);
-  transform: scale(1.05);
 }
 .hero::after {
   content: "";
@@ -536,6 +534,7 @@ nav.main [aria-current] .icon {
 }
 @media (max-width: 620px) {
   .years span {
+    height: 16px;
     font-size: 0;
   }
   .years a:nth-child(4n + 1) span,
@@ -592,6 +591,10 @@ nav.main [aria-current] .icon {
 .section header span {
   color: var(--soft);
   font-size: 14px;
+}
+.section h3 {
+  margin-top: 8px;
+  font-size: 16px;
 }
 .section header h2 a:hover {
   text-decoration: underline;
@@ -776,7 +779,6 @@ textarea::placeholder {
   max-width: 100%;
   aspect-ratio: 4 / 3;
   background: none;
-  filter: blur(6px) brightness(0.7);
 }
 .player.idle {
   cursor: none;
@@ -982,15 +984,16 @@ textarea::placeholder {
   .tools {
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: 4px;
+    gap: 4px 0;
   }
   .tools .gap {
     flex-basis: 100%;
     height: 0;
   }
   .tools > button:not(.round) {
-    padding: 4px;
-    min-width: 44px;
+    flex: 1;
+    padding: 4px 0;
+    min-width: 0;
     font-size: 0;
   }
   .ontape {

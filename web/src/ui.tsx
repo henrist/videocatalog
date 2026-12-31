@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react"
 import { formatHours, formatLength } from "./dates"
 import { Icon, type IconName } from "./icons"
 import type { Scene } from "./looks"
-import { totalLength } from "./model"
+import { best, totalLength } from "./model"
 import { navigate, play } from "./store"
 import type { Clip, Event, Tape } from "./types"
 
@@ -14,15 +14,16 @@ export function pictureUrl(tape: Tape, time: number): string {
 /** One frame of a clip. Moving the pointer across it shows the rest of the clip. */
 export function Frames({
   clip,
-  at = 0.35,
+  at = clip.poster ?? clip.start + 0.35 * (clip.end - clip.start),
   scrub = true,
 }: {
   clip: Clip
+  /** The time on the tape to show. */
   at?: number
   scrub?: boolean
 }) {
   const [share, setShare] = useState<number | null>(null)
-  const time = clip.start + (share ?? at) * (clip.end - clip.start)
+  const time = share === null ? at : clip.start + share * (clip.end - clip.start)
   return (
     <div
       className="frames"
@@ -117,7 +118,7 @@ export function Scenes({
           <ClipCard
             key={clip.key}
             clip={clip}
-            at={(time - clip.start) / (clip.end - clip.start)}
+            at={time}
             onOpen={() => play(clips, i, name, Math.max(clip.start, time - 2))}
           />
         ))}
@@ -127,21 +128,41 @@ export function Scenes({
   )
 }
 
-export function EventCard({ event }: { event: Event }) {
-  const shown = [...event.clips].sort((a, b) => b.end - b.start - (a.end - a.start)).slice(0, 3)
+/** A card that opens a page of clips, showing the longest ones. */
+export function Collage({
+  href,
+  title,
+  about,
+  clips,
+}: {
+  href: string
+  title: string
+  about: string
+  clips: Clip[]
+}) {
+  const shown = best(clips, 3)
   return (
-    <a className="event" href={`/event/${event.key}`} onClick={go}>
+    <a className="event" href={href} onClick={go}>
       <div className={`collage n${shown.length}`}>
         {shown.map((c) => (
           <Frames key={c.key} clip={c} scrub={shown.length === 1} />
         ))}
       </div>
-      <b>{event.title}</b>
-      <span>
-        {event.when ? `${event.when.text} · ` : ""}
-        {formatHours(totalLength(event.clips))}
-      </span>
+      <b>{title}</b>
+      <span>{about}</span>
     </a>
+  )
+}
+
+export function EventCard({ event }: { event: Event }) {
+  const length = formatHours(totalLength(event.clips))
+  return (
+    <Collage
+      href={`/event/${event.key}`}
+      title={event.title}
+      about={event.when ? `${event.when.text} · ${length}` : length}
+      clips={event.clips}
+    />
   )
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
-import { formatDate, formatHours, formatLength } from "../dates"
+import { formatDate, formatDay, formatHours, formatLength } from "../dates"
 import { Icon } from "../icons"
-import { emptyDetails, tapeEvents, tapeNumber, tapeTitle, totalLength } from "../model"
+import { best, emptyDetails, tapeEvents, tapeNumber, tapeTitle, totalLength } from "../model"
 import { editTape, play, type Range, useLibrary } from "../store"
 import type { Clip, Event, Tape } from "../types"
 import { Button, ClipCard, Frames, go } from "../ui"
@@ -32,10 +32,7 @@ export function Tapes() {
             {tapes.map((t) => {
               const clips = lib.byTape.get(t.id) ?? []
               const shown = clips.filter((c) => !c.hidden)
-              const cover = shown.reduce<Clip | undefined>(
-                (best, c) => (!best || c.end - c.start > best.end - best.start ? c : best),
-                undefined,
-              )
+              const [cover] = best(shown, 1)
               return (
                 <a key={t.id} className="tape" href={`/tape/${t.id}`} onClick={go}>
                   <div className="cover">
@@ -151,9 +148,9 @@ export function TapePage({ id, onEdit }: { id: string; onEdit: (r: Range | Tape)
           in the player.
         </p>
       )}
-      {sections.map((s) => (
+      {sections.map((s, n) => (
         <section key={s.key} className={s.event ? "section event-section" : "section"}>
-          {s.event && (
+          {s.event && s.event !== sections[n - 1]?.event && (
             <header>
               <h2>
                 <a href={`/event/${s.event.key}`} onClick={go}>
@@ -172,6 +169,7 @@ export function TapePage({ id, onEdit }: { id: string; onEdit: (r: Range | Tape)
               />
             </header>
           )}
+          {s.day && <h3>{formatDay(s.day)}</h3>}
           <div className="grid">
             {s.clips.map(([c, i]) => (
               <ClipCard
@@ -235,13 +233,19 @@ function hideRange({ tape, start, end }: Range) {
 }
 
 function intoSections(clips: Clip[], events: Event[]) {
-  const sections: { key: string; event: Event | null; clips: [Clip, number][] }[] = []
+  const sections: {
+    key: string
+    event: Event | null
+    day: string | null
+    clips: [Clip, number][]
+  }[] = []
   clips.forEach((c, i) => {
     const middle = (c.start + c.end) / 2
     const event = events.find((e) => e.moment.start <= middle && middle < e.moment.end) ?? null
     const last = sections.at(-1)
-    if (last && last.event === event && last.clips.length < 200) last.clips.push([c, i])
-    else sections.push({ key: `${event?.key}-${c.key}`, event, clips: [[c, i]] })
+    const day = c.when?.day ?? null
+    if (last && last.event === event && last.day === day) last.clips.push([c, i])
+    else sections.push({ key: `${event?.key}-${c.key}`, event, day, clips: [[c, i]] })
   })
   return sections
 }

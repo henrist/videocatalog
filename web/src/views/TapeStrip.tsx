@@ -36,7 +36,7 @@ export function TapeStrip({
     <div className="strip-wrap">
       {over && hover !== null && (
         <div className="peek" style={{ left: `clamp(80px, ${pct(hover)}, calc(100% - 80px))` }}>
-          <Frames clip={over} at={(hover - over.start) / (over.end - over.start)} scrub={false} />
+          <Frames clip={over} at={hover} scrub={false} />
           {formatLength(hover)}
         </div>
       )}

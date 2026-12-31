@@ -154,11 +154,7 @@ export function Search({ params }: { params: URLSearchParams }) {
                   )
                 }
               >
-                <Frames
-                  clip={h.clip}
-                  at={(h.start - h.clip.start) / (h.clip.end - h.clip.start)}
-                  scrub={false}
-                />
+                <Frames clip={h.clip} at={h.start} scrub={false} />
                 <span>
                   <q>{h.text}</q>
                   <small>
@@ -272,11 +268,7 @@ export function Similar({ tape, time }: { tape: string; time: number }) {
   return (
     <div className="page">
       <div className="like">
-        <Frames
-          clip={origin.clip}
-          at={(time - origin.clip.start) / (origin.clip.end - origin.clip.start)}
-          scrub={false}
-        />
+        <Frames clip={origin.clip} at={time} scrub={false} />
         <h1>More like this</h1>
       </div>
       {rest.length > 0 && <Scenes scenes={rest} name="More like this" />}

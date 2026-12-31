@@ -59,6 +59,7 @@ self.addEventListener("fetch", (e) => {
   if (request.method !== "GET" || url.origin !== location.origin) return
   if (request.mode === "navigate") e.respondWith(freshFirst(request, SHELL, "/"))
   else if (url.pathname === "/api/library") e.respondWith(freshFirst(request, DATA))
-  else if (url.pathname.startsWith("/media/pictures/")) e.respondWith(storedFirst(request, PICTURES))
+  else if (url.pathname.startsWith("/media/pictures/"))
+    e.respondWith(storedFirst(request, PICTURES))
   else if (url.pathname.startsWith("/assets/")) e.respondWith(storedFirst(request, SHELL))
 })

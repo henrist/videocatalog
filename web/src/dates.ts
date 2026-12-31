@@ -17,7 +17,12 @@ export function formatDate(date: string): string {
 }
 
 export function when(date: string, approx = false): When {
-  return { value: dateValue(date), text: `${approx ? "c. " : ""}${formatDate(date)}`, approx }
+  return {
+    value: dateValue(date),
+    text: `${approx ? "c. " : ""}${formatDate(date)}`,
+    approx,
+    day: date.length === 10 ? date : null,
+  }
 }
 
 /** A guess for a spot on a tape whose label only says when it starts and ends. */
@@ -25,8 +30,12 @@ export function between(from: string, to: string | null, share: number): When {
   const a = dateValue(from)
   const b = to ? Math.max(a, to.length === 4 ? dateValue(to) + 0.99 : dateValue(to)) : a
   const value = a + (b - a) * share
-  return { value, text: `c. ${Math.floor(value)}`, approx: true }
+  return { value, text: `c. ${Math.floor(value)}`, approx: true, day: null }
 }
+
+/** "Saturday 14 August 1982" */
+export const formatDay = (day: string) =>
+  `${new Date(`${day}T12:00`).toLocaleDateString("en", { weekday: "long" })} ${formatDate(day)}`
 
 export const yearOf = (w: When) => Math.floor(w.value + 1e-9)
 

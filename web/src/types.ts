@@ -30,6 +30,8 @@ export interface ClipData {
   end: number
   file: string | null
   blank: boolean
+  poster: number | null
+  lovely: number | null
 }
 
 export interface Tape {
@@ -46,6 +48,7 @@ export interface Tape {
   pictures: boolean
   transcript: boolean
   clips: ClipData[]
+  spoken: { time: number; date: string }[]
   recordings: { start: number; end: number; filmed: string }[]
   edits: Edits
 }
@@ -55,6 +58,8 @@ export interface When {
   value: number
   text: string
   approx: boolean
+  /** The full date, when it is known to the day. */
+  day: string | null
 }
 
 /** One clip with everything that applies to it, from its tape and moments. */

@@ -17,7 +17,7 @@ import { Events, Home } from "./views/Home"
 import { Player } from "./views/Player"
 import { EventPage, Search, Similar, ThemePage } from "./views/Search"
 import { TapePage, Tapes } from "./views/Tapes"
-import { Years } from "./views/Years"
+import { DayPage, Years } from "./views/Years"
 
 const NAV: [string, IconName, string][] = [
   ["/", "home", "Home"],
@@ -77,6 +77,7 @@ export function App() {
     if (page === "years") return <Years year={rest[0] ? Number(rest[0]) : undefined} />
     if (page === "tapes") return <Tapes />
     if (page === "tape") return <TapePage key={rest[0]} id={rest[0] ?? ""} onEdit={setEditing} />
+    if (page === "day") return <DayPage day={rest[0] ?? ""} />
     if (page === "events") return <Events />
     if (page === "event") return <EventPage id={rest.join("/")} onEdit={setEditing} />
     if (page === "similar")
@@ -86,7 +87,7 @@ export function App() {
       return <Search key={query?.replace(/&?q=[^&]*/, "")} params={new URLSearchParams(query)} />
     return <Home />
   }
-  const active = `/${page === "tape" ? "tapes" : page === "events" || page === "event" ? "" : page}`
+  const active = `/${page === "tape" ? "tapes" : page === "day" ? "years" : page === "events" || page === "event" ? "" : page}`
 
   return (
     <>
