@@ -100,10 +100,32 @@ def test_hidden_seconds_stay_apart_from_the_rest(data):
 
 def test_old_edits_are_kept_when_clips_are_made_anew(data):
     tape_dir = data / "TAPE_01"
-    before = load_edits(tape_dir)
+    legacy(data, clips={"TAPE_01_00h00m10s": {"description": "Trip"}})
     keep_legacy(tape_dir)
     (tape_dir / "splits.json").unlink()
-    assert load_edits(tape_dir).moments == before.moments
+    assert [(m.title, m.start, m.end) for m in load_edits(tape_dir).moments] == [("Trip", 10, 20)]
+
+    newer = save_edits(tape_dir, Edits(rev=1, cuts_added=[5.0]))
+    keep_legacy(tape_dir)
+    assert load_edits(tape_dir) == newer
+
+
+def test_old_cuts_close_together_each_keep_their_time(data):
+    path = data / "TAPE_01" / "splits.json"
+    splits = json.loads(path.read_text())
+    splits["segments"][2]["end"] = splits["segments"][3]["start"] = 20.0
+    splits["segments"][1]["end"] = splits["segments"][2]["start"] = 19.625
+    path.write_text(json.dumps(splits))
+    cuts = [{"time": t, "score": 0.9} for t in (19.375, 20.4375)]
+    found = {"duration": 60, "cuts": cuts, "blank": []}
+    (data / "TAPE_01" / "cuts.json").write_text(json.dumps(found))
+    assert [c.start for c in load_tape(data / "TAPE_01").clips] == [0, 19.625, 20]
+
+
+def test_hidden_clips_next_to_each_other_can_be_joined(data):
+    tv = [Moment(id=str(a), start=a, end=b, hidden="tv") for a, b in ((10, 20), (20, 35))]
+    save_edits(data / "TAPE_01", Edits(moments=tv, cuts_removed=[20.0]))
+    assert (10, 35) in spans(load_tape(data / "TAPE_01"))
 
 
 def test_a_file_made_later_belongs_to_its_clip(data):

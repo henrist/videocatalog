@@ -86,11 +86,12 @@ def build_clips(
         cuts = old
     else:
         # Keep the old time for the same cut, so the clip still matches its file.
-        cuts = list(cuts)
+        match: dict[float, float] = {}
         for o in old:
-            closest = min(cuts, key=lambda c: abs(c - o), default=None)
-            if closest is not None and abs(closest - o) <= SAME_CUT_SECS:
-                cuts[cuts.index(closest)] = o
+            c = min(cuts, key=lambda c: abs(c - o), default=None)
+            if c is not None and abs(c - o) <= SAME_CUT_SECS:
+                match[c] = min(match.get(c, o), o, key=lambda t: abs(t - c))
+        cuts = [match.get(c, c) for c in cuts]
     kept = set(cuts)
     for r in edits.cuts_removed:
         closest = min(kept, key=lambda c: abs(c - r), default=None)
@@ -98,8 +99,10 @@ def build_clips(
             kept.remove(closest)
     kept |= set(edits.cuts_added)
     # What is hidden must stay hidden, also when no cut is found where it begins or ends.
-    for t in (t for m in edits.moments if m.hidden for t in (m.start, m.end)):
-        if not any(abs(t - c) <= SAME_CUT_SECS for c in kept):
+    hidden = [(m.start, m.end) for m in edits.moments if m.hidden]
+    for t in (t for edges in hidden for t in edges):
+        between_hidden = any(a < t <= b for a, b in hidden) and any(a <= t < b for a, b in hidden)
+        if not between_hidden and not any(abs(t - c) <= SAME_CUT_SECS for c in kept):
             kept.add(t)
     bounds = [first, *sorted(t for t in kept if first < t < last), last]
 

@@ -79,7 +79,7 @@ open http://localhost:8000
 
 **`serve`** - Start the web app
 - `--output-dir` - Clips and thumbnails, only read (default: output)
-- `--data-dir` - Edits and derived data, one directory per tape (default: the output directory). To use another one, first copy every JSON file there from the output directory, or tapes show up without their cuts and edits
+- `--data-dir` - Edits and derived data, one directory per tape (default: the output directory). To use another one, first copy every JSON file there from the output directory, or tapes are missing or show up without their cuts and edits
 - `--tapes-dir` - One MP4 per tape. Needed to watch uncut tapes, play joined clips and export events
 - `--host` / `--port` - Server bind options (default: 127.0.0.1:8000)
 

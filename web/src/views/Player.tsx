@@ -124,7 +124,8 @@ export function Player({
     cue(el, clip, target)
     setReady(el.readyState >= 2)
     setTime(target)
-    el.play().catch(() => setPaused(true))
+    // After a cut or join the list changes, but a paused player stays paused.
+    if (!isPaused || playing.at === undefined) el.play().catch(() => setPaused(true))
   }, [media?.src, target, playing.index, playing.at])
 
   // Get the next clip ready behind the current one.

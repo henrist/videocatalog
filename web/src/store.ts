@@ -91,7 +91,8 @@ export function editTape(tapeId: string, change: (edits: Edits) => Edits, done?:
     if (res?.ok) {
       const saved: Tape = await res.json()
       replaceTape(saved)
-      const { rev } = saved.edits
+      // Another device may have saved since, so do not trust the number that came back.
+      const rev = before.rev + 1
       // Undo brings back everything from before its change, so it must not undo later ones too.
       const undo = () =>
         currentTape(tapeId)?.edits.rev === rev
@@ -144,13 +145,17 @@ export const clipRange = (c: Clip): Range => ({ tape: c.tape, start: c.start, en
 export function joinWithPrevious(clip: Clip) {
   return editTape(
     clip.tape.id,
-    (e) => ({
-      ...e,
-      cuts_added: e.cuts_added.filter((t) => Math.abs(t - clip.start) > 0.01),
-      cuts_removed: e.cuts_added.some((t) => Math.abs(t - clip.start) <= 0.01)
-        ? e.cuts_removed
-        : [...e.cuts_removed, clip.start],
-    }),
+    // Two quick clicks ask for the same join, and must not remove the next cut as well.
+    (e) =>
+      e.cuts_removed.includes(clip.start)
+        ? e
+        : {
+            ...e,
+            cuts_added: e.cuts_added.filter((t) => Math.abs(t - clip.start) > 0.01),
+            cuts_removed: e.cuts_added.some((t) => Math.abs(t - clip.start) <= 0.01)
+              ? e.cuts_removed
+              : [...e.cuts_removed, clip.start],
+          },
     "Joined with the clip before",
   )
 }

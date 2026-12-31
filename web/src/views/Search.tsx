@@ -255,7 +255,7 @@ export function EventPage({ id, onEdit }: { id: string; onEdit: (r: Range) => vo
           >
             Edit
           </Button>
-          <Button icon="share" onClick={() => share(clips, event.title)}>
+          <Button icon="share" onClick={() => share(clips, event.title, moment)}>
             Send
           </Button>
           <Button icon="tapes" onClick={() => navigate(`/tape/${event.tape.id}`)}>
