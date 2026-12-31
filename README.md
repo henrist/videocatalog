@@ -106,6 +106,11 @@ Speech is Norwegian: it uses [Nordlyd](https://huggingface.co/NbAiLab/nordlyd-as
 
 Use it after `analyze`. The words you search for are read by the server, which downloads a 0.8 GB model the first time.
 
+**`faces [TAPES...] --tapes-dir DIR`** - Find faces, so that you can name people in the app
+- `--output-dir`, `--data-dir`, `--force` - as for `transcribe`
+
+Name someone once and the app finds them on the other tapes. Everything runs on your own machine, with [AuraFace](https://huggingface.co/fal/AuraFace-v1). Fastest with an NVIDIA GPU or on an Apple Silicon Mac.
+
 ## Docker
 
 ```bash
@@ -126,6 +131,9 @@ Each tape has a directory in the data directory:
 - `clock.json` - optional: when each stretch was filmed, from the camera's clock. Make it from a DV file with `python3 videocatalog/dvclock.py tape.avi clock.json`
 - `transcript.json` - optional: what is said, with times
 - `looks.npz` - optional: what the pictures show, for search
+- `faces.npz` and `faces.zip` - optional: faces, and a picture of each
+
+`people.json`, next to the tapes, holds the names you have given to faces.
 
 Older `user_edits.json` files are converted when first read, and never changed.
 

@@ -4,6 +4,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
@@ -13,7 +14,8 @@ from pydantic import BaseModel, Field
 from .catalog import Tape, load_tape
 from .edits import Edits, StaleEditsError, save_edits
 from .looks import LookIndex
-from .pictures import read_picture
+from .people import FaceRef, Group, PeopleIndex
+from .pictures import read_picture, read_zipped
 from .search import TranscriptIndex
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -72,6 +74,11 @@ class Library:
         return tapes
 
 
+class FacesRequest(BaseModel):
+    name: str = Field(default="", max_length=80)
+    faces: list[FaceRef] = Field(min_length=1, max_length=500)
+
+
 class ExportRequest(BaseModel):
     tape: str
     start: float = Field(ge=0)
@@ -84,6 +91,7 @@ def create_app(config: Config) -> FastAPI:
     library = Library(config)
     transcripts = TranscriptIndex(config.data_dir)
     looks = LookIndex(config.data_dir)
+    people = PeopleIndex(config.data_dir)
 
     @app.get("/api/library")
     def get_library() -> list[Tape]:
@@ -122,6 +130,21 @@ def create_app(config: Config) -> FastAPI:
     @app.get("/api/themes")
     def themes() -> list[dict]:
         return looks.themes()
+
+    @app.get("/api/people")
+    def get_people() -> list[Group]:
+        return people.groups()
+
+    @app.post("/api/people/{action}")
+    def change_people(
+        action: Literal["name", "reject", "ignore"], req: FacesRequest
+    ) -> list[Group]:
+        if action == "ignore":
+            return people.ignore(req.faces)
+        if not req.name.strip():
+            raise HTTPException(400, "A name is needed")
+        change = people.name if action == "name" else people.reject
+        return change(req.name.strip(), req.faces)
 
     @app.post("/api/export")
     def export(req: ExportRequest) -> Response:
@@ -169,6 +192,14 @@ def create_app(config: Config) -> FastAPI:
     def picture(tape_id: str, time: float) -> Response:
         library.get(tape_id)
         image = read_picture(config.data_dir / tape_id, config.output_dir / tape_id, time)
+        if not image:
+            raise HTTPException(404)
+        return Response(image, media_type="image/webp", headers=CACHE)
+
+    @app.get("/media/faces/{tape_id}/{number}.webp")
+    def face(tape_id: str, number: int) -> Response:
+        library.get(tape_id)
+        image = read_zipped(config.data_dir / tape_id / "faces.zip", f"{number}.webp")
         if not image:
             raise HTTPException(404)
         return Response(image, media_type="image/webp", headers=CACHE)

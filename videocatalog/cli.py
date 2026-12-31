@@ -405,6 +405,19 @@ def cmd_look(args):
         print(f"{name}: {count} pictures", flush=True)
 
 
+def cmd_faces(args):
+    """Find faces on whole tapes, so that people can be named in the app."""
+    from .faces import FaceReader, find_faces
+
+    todo = find_tapes(args, "faces.npz")
+    data_dir = args.data_dir or args.output_dir
+    reader = FaceReader()
+    for i, (name, path) in enumerate(todo.items(), 1):
+        (data_dir / name).mkdir(exist_ok=True)
+        found = find_faces(path, data_dir / name, reader)
+        print(f"[{i}/{len(todo)}] {name}: {found} faces", flush=True)
+
+
 def cmd_transcribe(args):
     """Write down what is said on whole tapes."""
     data_dir = args.data_dir or args.output_dir
@@ -568,11 +581,12 @@ def main():
     )
     p_preprocess.set_defaults(func=cmd_preprocess)
 
-    # analyze and transcribe subcommands
+    # Subcommands that read whole tapes
     for name, func, about in (
         ("analyze", cmd_analyze, "Find cuts and save pictures for whole tapes"),
         ("transcribe", cmd_transcribe, "Write down what is said on whole tapes"),
         ("look", cmd_look, "Make the pictures of whole tapes searchable"),
+        ("faces", cmd_faces, "Find faces on whole tapes, for naming people"),
     ):
         p_tapes = subparsers.add_parser(name, help=about)
         p_tapes.add_argument("tapes", nargs="*", help="Names of tapes (default: all new)")

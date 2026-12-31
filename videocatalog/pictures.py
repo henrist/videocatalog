@@ -14,12 +14,16 @@ from .thumbnails import SPRITE_GAP, SPRITE_THUMB_H, SPRITE_THUMB_W
 def read_picture(tape_dir: Path, clips_dir: Path, time: float) -> bytes | None:
     pictures = tape_dir / "pictures.zip"
     if pictures.exists():
-        with zipfile.ZipFile(pictures) as z:
-            try:
-                return z.read(f"{int(time)}.webp")
-            except KeyError:
-                return None
+        return read_zipped(pictures, f"{int(time)}.webp")
     return _from_sprite(tape_dir, clips_dir, time)
+
+
+def read_zipped(path: Path, name: str) -> bytes | None:
+    try:
+        with zipfile.ZipFile(path) as z:
+            return z.read(name)
+    except (FileNotFoundError, KeyError):
+        return None
 
 
 @lru_cache(maxsize=200)

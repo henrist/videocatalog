@@ -48,6 +48,8 @@ Video processing pipeline that splits recordings at detected boundaries and serv
 - **spoken.py**: Dates people say while filming, with misheard years corrected
 - **search.py**: Search in transcripts
 - **looks.py**: Search in what pictures show (SigLIP 2), scenes that look alike, and the themes on the home page
+- **faces.py**: Finds faces on whole tapes (AuraFace) and follows them through a scene
+- **people.py**: Sorts faces into named people and groups that need a name
 - **server.py**: FastAPI: library, edits, search, export and media. Serves the built web app
 - **web/**: The app (React, TypeScript, Vite). `model.ts` derives everything browsable from the library, `store.ts` holds state and saves edits
 - **models.py**: Pydantic models for all data structures (clips, metadata, user edits, cut candidates)
