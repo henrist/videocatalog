@@ -121,8 +121,10 @@ Name someone once and the app finds them on the other tapes. Everything runs on 
 ```bash
 ./scripts/docker-build.sh
 ./scripts/docker-run.sh --mount /path/to/videos -- process /path/to/videos/video.avi
-./scripts/docker-serve.sh
+./scripts/docker-serve.sh --output-dir output --data-dir data --tapes-dir tapes
 ```
+
+`docker-serve.sh` only writes to the data directory. The other directories are mounted read-only. The image has no speech, picture or face models that need a GPU: run those commands with `uv run` instead.
 
 ## Data
 

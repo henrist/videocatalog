@@ -40,7 +40,7 @@ mkdir -p "$output" "$cache"
 docker_args=(--rm)
 docker_args+=(--user "$(id -u):$(id -g)")
 docker_args+=(-v "$output:$output")
-docker_args+=(-v "$cache:/root/.cache/huggingface")
+docker_args+=(-v "$cache:/models")
 
 cmd_args=()
 if [ "$output_provided" = true ]; then

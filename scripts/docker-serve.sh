@@ -1,54 +1,37 @@
 #!/bin/bash
+# docker-serve.sh [--output-dir DIR] [--data-dir DIR] [--tapes-dir DIR] [--cache-dir DIR] [--port N]
 set -e
 cd "$(dirname "$0")/.."
 
 output="output"
+data=""
+tapes=""
+cache="cache"
 port="8000"
-mounts=()
 
 while [[ $# -gt 0 ]]; do
     case $1 in
-        -m|--mount)
-            mounts+=("$2")
-            shift 2
-            ;;
-        --output-dir)
-            output="$2"
-            shift 2
-            ;;
-        --port)
-            port="$2"
-            shift 2
-            ;;
-        --)
-            shift
-            break
-            ;;
-        *)
-            break
-            ;;
+        --output-dir) output="$2" ;;
+        --data-dir) data="$2" ;;
+        --tapes-dir) tapes="$2" ;;
+        --cache-dir) cache="$2" ;;
+        --port) port="$2" ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
     esac
+    shift 2
 done
 
-[[ "$output" = /* ]] || output="$(pwd)/$output"
+mkdir -p "$cache" "${data:-$output}"
+output="$(realpath "$output")"
+data="$(realpath "${data:-$output}")"
 
-mkdir -p "$output"
+# Only edits and derived data are written, so everything else is mounted read-only.
+args=(--rm --user "$(id -u):$(id -g)" -p "127.0.0.1:$port:8000" -v "$(realpath "$cache"):/models")
+args+=(-v "$data:/data" -v "$output:/output:ro")
+serve=(serve --host 0.0.0.0 --port 8000 --data-dir /data --output-dir /output)
+if [ -n "$tapes" ]; then
+    args+=(-v "$(realpath "$tapes"):/tapes:ro")
+    serve+=(--tapes-dir /tapes)
+fi
 
-docker_args=(--rm -it)
-docker_args+=(--user "$(id -u):$(id -g)")
-docker_args+=(-v "$output:$output")
-docker_args+=(-p "127.0.0.1:$port:$port")
-
-for m in "${mounts[@]}"; do
-    if [[ "$m" == *:* ]]; then
-        host_mount="${m%%:*}"
-        container_mount="${m#*:}"
-    else
-        host_mount="$m"
-        container_mount="$m"
-    fi
-    [[ "$host_mount" = /* ]] || host_mount="$(pwd)/$host_mount"
-    docker_args+=(-v "$host_mount:$container_mount")
-done
-
-docker run "${docker_args[@]}" videocatalog serve --output-dir "$output" --host 0.0.0.0 --port "$port" "$@"
+docker run "${args[@]}" videocatalog "${serve[@]}"

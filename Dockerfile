@@ -7,7 +7,7 @@ COPY web/ ./
 RUN pnpm build
 
 FROM python:3.12-slim
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 HF_HOME=/models
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
@@ -16,4 +16,4 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY videocatalog/ videocatalog/
 COPY --from=web /app/videocatalog/web videocatalog/web
 RUN uv sync --frozen --no-dev
-ENTRYPOINT ["uv", "run", "videocatalog"]
+ENTRYPOINT ["/app/.venv/bin/videocatalog"]
