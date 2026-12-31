@@ -3,10 +3,12 @@ import { formatHours, yearOf } from "../dates"
 import { Icon } from "../icons"
 import { toScenes, useList } from "../looks"
 import { best, shuffled, tapeTitle, totalLength, watchable } from "../model"
+import { useNamed } from "../people"
 import { play, useLibrary } from "../store"
 import type { Clip } from "../types"
 import { Button, ClipCard, EventCard, Frames, go, Row, TagLink } from "../ui"
 import { loadSeen } from "../watched"
+import { Persons } from "./People"
 import type { Theme } from "./Search"
 import { YearBars } from "./Years"
 
@@ -93,6 +95,7 @@ export function Home() {
   const unseen = useMemo(() => picks.filter((c) => !seen.has(c.key)).slice(0, 24), [picks, seen])
   const season = useMemo(() => shuffled(seasonal(good)).slice(0, 24), [good])
   const events = lib.events.filter((e) => e.moment.title)
+  const named = useNamed()
   const row = (clips: Clip[], name: string) =>
     clips.map((c, i) => (
       <ClipCard key={c.key} clip={c} caption={caption(c)} onOpen={() => play(clips, i, name)} />
@@ -111,6 +114,17 @@ export function Home() {
         <YearBars />
       </section>
       <Themes />
+      {named.length > 0 && (
+        <section className="row">
+          <header>
+            <h2>People</h2>
+            <a href="/people" onClick={go}>
+              See all
+            </a>
+          </header>
+          <Persons groups={named.slice(0, 16)} />
+        </section>
+      )}
       {season.length > 3 && <Row title="This time of year">{row(season, "This time of year")}</Row>}
       {events.length > 0 && (
         <Row

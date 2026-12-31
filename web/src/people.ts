@@ -77,17 +77,31 @@ export function usePerson(name: string): Person {
   )
 }
 
-/** The names of those seen in a clip. */
-export function useWho(clip: Clip): string[] {
+const nobody: string[] = []
+
+/** Everyone with a name, those seen most first. */
+export function useNamed(): Group[] {
   const groups = usePeople()
   return useMemo(
     () =>
-      (groups ?? []).flatMap((g) =>
-        g.name &&
-        g.faces.some((f) => f.tape === clip.tape.id && f.time >= clip.start && f.time < clip.end)
-          ? g.name
-          : [],
-      ),
-    [groups, clip],
+      (groups ?? [])
+        .filter((g) => g.name && g.faces.length)
+        .sort((a, b) => b.faces.length - a.faces.length),
+    [groups],
   )
 }
+
+/** The names of those seen in each clip, by clip key. */
+export function useNames(): Map<string, string[]> {
+  const lib = useLibrary()
+  const named = useNamed()
+  return useMemo(() => {
+    const names = new Map<string, string[]>()
+    for (const { name, faces } of named)
+      for (const { clip } of toScenes(lib, faces))
+        names.set(clip.key, [...(names.get(clip.key) ?? nobody), name as string])
+    return names
+  }, [lib, named])
+}
+
+export const useWho = (clip: Clip) => useNames().get(clip.key) ?? nobody

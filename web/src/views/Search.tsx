@@ -3,8 +3,12 @@ import { formatHours, yearOf } from "../dates"
 import { Icon } from "../icons"
 import { type Look, toScenes, useList } from "../looks"
 import { shuffled, tapeTitle, totalLength, watchable } from "../model"
+import { useNamed, useNames } from "../people"
+import { share } from "../share"
 import { navigate, play, type Range, useLibrary } from "../store"
+import type { Clip } from "../types"
 import { Button, ClipCard, ClipGrid, EventCard, Frames, PlayButtons, Scenes, TagLink } from "../ui"
+import { Persons } from "./People"
 
 interface Hit {
   tape: string
@@ -21,7 +25,15 @@ export function Search({ params }: { params: URLSearchParams }) {
   const [q, setQ] = useState(params.get("q") ?? "")
   const query = q.trim().length > 1 ? `?q=${encodeURIComponent(q.trim())}` : null
   const { list: hits } = useList<Hit>(query && `/api/search${query}`, 180)
-  const looks = useList<Look>(query && `/api/looks${query}`, 400)
+  const names = useNames()
+  const people = useNamed().filter((g) => q && ` ${fold(q)} `.includes(` ${fold(g.name ?? "")} `))
+  const has = (clip: Clip) => people.every((g) => names.get(clip.key)?.includes(g.name ?? ""))
+  // "Kari snow" means snow in the picture, in clips where Kari is seen.
+  const sight = people.reduce((rest, g) => rest.replace(fold(g.name ?? ""), " "), fold(q)).trim()
+  const looks = useList<Look>(
+    sight.length > 1 ? `/api/looks?q=${encodeURIComponent(sight)}` : null,
+    400,
+  )
 
   useEffect(() => {
     const url = new URLSearchParams(tags.map((t) => ["tag", t]))
@@ -42,11 +54,12 @@ export function Search({ params }: { params: URLSearchParams }) {
           tapeTitle(c.tape),
           c.when && yearOf(c.when),
           ...c.tags,
+          ...(names.get(c.key) ?? []),
         ].join(" "),
       )
       return words.every((w) => text.includes(w))
     })
-  }, [lib, words.join(" "), tags.join("\n")])
+  }, [lib, names, words.join(" "), tags.join("\n")])
 
   const said = useMemo(
     () =>
@@ -59,8 +72,11 @@ export function Search({ params }: { params: URLSearchParams }) {
     [hits, lib, tags.join("\n")],
   )
   const seen = useMemo(
-    () => toScenes(lib, looks.list).filter(({ clip }) => tags.every((t) => clip.tags.includes(t))),
-    [looks.list, lib, tags.join("\n")],
+    () =>
+      toScenes(lib, looks.list).filter(
+        ({ clip }) => tags.every((t) => clip.tags.includes(t)) && has(clip),
+      ),
+    [looks.list, lib, names, sight, tags.join("\n")],
   )
   const events = lib.events.filter(
     (e) =>
@@ -129,6 +145,7 @@ export function Search({ params }: { params: URLSearchParams }) {
           ))}
         </div>
       )}
+      <Persons groups={people} />
       {events.length > 0 && (
         <div className="events">
           {events.map((e) => (
@@ -237,6 +254,14 @@ export function EventPage({ id, onEdit }: { id: string; onEdit: (r: Range) => vo
             onClick={() => onEdit({ tape: event.tape, start: moment.start, end: moment.end })}
           >
             Edit
+          </Button>
+          <Button
+            icon="share"
+            onClick={() =>
+              share({ tape: event.tape, start: moment.start, end: moment.end }, event.title)
+            }
+          >
+            Send
           </Button>
           <Button icon="tapes" onClick={() => navigate(`/tape/${event.tape.id}`)}>
             On the tape

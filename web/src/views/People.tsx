@@ -1,11 +1,34 @@
 import { type FormEvent, useMemo, useState } from "react"
 import { yearOf } from "../dates"
 import { toScenes } from "../looks"
-import { changePeople, faceUrl, type Group, type Sighting, usePeople, usePerson } from "../people"
+import {
+  changePeople,
+  faceUrl,
+  type Group,
+  type Sighting,
+  useNamed,
+  usePeople,
+  usePerson,
+} from "../people"
 import { navigate, play, useLibrary } from "../store"
 import { Button, go, PlayButtons, Scenes } from "../ui"
 
 const Face = ({ face }: { face: Sighting }) => <img loading="lazy" alt="" src={faceUrl(face)} />
+
+/** Named people, each opening their page. */
+export function Persons({ groups }: { groups: Group[] }) {
+  if (!groups.length) return null
+  return (
+    <div className="people">
+      {groups.map((g) => (
+        <a key={g.name} href={`/person/${encodeURIComponent(g.name ?? "")}`} onClick={go}>
+          {g.faces[0] && <Face face={g.faces[0]} />}
+          <b>{g.name}</b>
+        </a>
+      ))}
+    </div>
+  )
+}
 
 /** Faces to choose the wrong ones from. */
 function FaceGrid({
@@ -36,10 +59,8 @@ function FaceGrid({
 
 export function People() {
   const groups = usePeople()
+  const named = useNamed()
   if (!groups) return <div className="page" aria-busy="true" />
-  const named = groups
-    .filter((g) => g.name && g.faces.length)
-    .sort((a, b) => b.faces.length - a.faces.length)
   const unnamed = groups.filter((g) => !g.name)
   return (
     <div className="page">
@@ -47,16 +68,7 @@ export function People() {
       {!groups.length && (
         <p className="notice">No faces have been found yet. The faces command looks for them.</p>
       )}
-      {named.length > 0 && (
-        <div className="people">
-          {named.map((g) => (
-            <a key={g.name} href={`/person/${encodeURIComponent(g.name ?? "")}`} onClick={go}>
-              {g.faces[0] && <Face face={g.faces[0]} />}
-              <b>{g.name}</b>
-            </a>
-          ))}
-        </div>
-      )}
+      <Persons groups={named} />
       {unnamed.length > 0 && (
         <section className="block">
           <h2>Who is this?</h2>
