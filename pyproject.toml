@@ -39,6 +39,8 @@ environments = [
     "sys_platform == 'darwin'",
     "sys_platform == 'linux'",
 ]
+# qwen-asr only needs these for its demo page.
+override-dependencies = ["gradio ; sys_platform == 'never'", "flask ; sys_platform == 'never'"]
 
 [tool.ruff]
 target-version = "py312"
