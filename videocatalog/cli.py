@@ -359,18 +359,35 @@ def cmd_preprocess(args):
     print("Done!")
 
 
-def cmd_transcribe(args):
-    """Write down what is said on whole tapes."""
-    data_dir = args.data_dir or args.output_dir
+def find_tapes(args, result: str) -> dict[str, Path]:
+    """The chosen tapes that do not have `result` yet."""
     videos = {p.stem: p for p in sorted(args.tapes_dir.rglob("*.mp4"))}
     if unknown := set(args.tapes) - set(videos):
         print(f"Error: No such tapes: {', '.join(sorted(unknown))}", file=sys.stderr)
         sys.exit(1)
-    todo = [
-        name
+    data_dir = args.data_dir or args.output_dir
+    return {
+        name: videos[name]
         for name in args.tapes or videos
-        if args.force or not (data_dir / name / "transcript.json").exists()
-    ]
+        if args.force or not (data_dir / name / result).exists()
+    }
+
+
+def cmd_analyze(args):
+    """Find cuts and save pictures for whole tapes."""
+    from .analysis import analyze
+
+    todo = find_tapes(args, "cuts.json")
+    data_dir = args.data_dir or args.output_dir
+    for i, (name, path) in enumerate(todo.items(), 1):
+        found = analyze(path, data_dir / name)
+        print(f"[{i}/{len(todo)}] {name}: {found} cuts", flush=True)
+
+
+def cmd_transcribe(args):
+    """Write down what is said on whole tapes."""
+    data_dir = args.data_dir or args.output_dir
+    todo = find_tapes(args, "transcript.json")
     if not todo:
         print("All tapes already transcribed")
         return
@@ -378,8 +395,8 @@ def cmd_transcribe(args):
     from .transcription import Transcriber, read_audio, write_transcript
 
     transcriber = Transcriber()
-    for i, name in enumerate(todo, 1):
-        lines = transcriber.transcribe(read_audio(videos[name]))
+    for i, (name, path) in enumerate(todo.items(), 1):
+        lines = transcriber.transcribe(read_audio(path))
         (data_dir / name).mkdir(exist_ok=True)
         write_transcript(data_dir / name / "transcript.json", lines)
         print(f"[{i}/{len(todo)}] {name}: {len(lines)} lines", flush=True)
@@ -530,22 +547,27 @@ def main():
     )
     p_preprocess.set_defaults(func=cmd_preprocess)
 
-    # transcribe subcommand
-    p_transcribe = subparsers.add_parser("transcribe", help="Transcribe whole tapes")
-    p_transcribe.add_argument("tapes", nargs="*", help="Tapes to transcribe (default: all new)")
-    p_transcribe.add_argument(
-        "--tapes-dir", type=Path, required=True, help="Directory with one MP4 per tape"
-    )
-    p_transcribe.add_argument(
-        "--output-dir", type=Path, default=Path("output"), help="Output directory (default: output)"
-    )
-    p_transcribe.add_argument(
-        "--data-dir", type=Path, help="Where to write transcripts (default: the output directory)"
-    )
-    p_transcribe.add_argument(
-        "--force", action="store_true", help="Redo tapes that have a transcript"
-    )
-    p_transcribe.set_defaults(func=cmd_transcribe)
+    # analyze and transcribe subcommands
+    for name, func, about in (
+        ("analyze", cmd_analyze, "Find cuts and save pictures for whole tapes"),
+        ("transcribe", cmd_transcribe, "Write down what is said on whole tapes"),
+    ):
+        p_tapes = subparsers.add_parser(name, help=about)
+        p_tapes.add_argument("tapes", nargs="*", help="Names of tapes (default: all new)")
+        p_tapes.add_argument(
+            "--tapes-dir", type=Path, required=True, help="Directory with one MP4 per tape"
+        )
+        p_tapes.add_argument(
+            "--output-dir",
+            type=Path,
+            default=Path("output"),
+            help="Output directory (default: output)",
+        )
+        p_tapes.add_argument(
+            "--data-dir", type=Path, help="Where to write (default: the output directory)"
+        )
+        p_tapes.add_argument("--force", action="store_true", help="Redo tapes that are done")
+        p_tapes.set_defaults(func=func)
 
     # frames subcommand
     p_frames = subparsers.add_parser("frames", help="Extract frames at timestamp for debugging")
