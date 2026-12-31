@@ -1,6 +1,6 @@
 import pytest
 
-from videocatalog.transcription import halves, join_speech, split_lines
+from videocatalog.transcription import halves, join_speech, split_lines, unstuck
 
 
 def test_joins_speech_close_together_up_to_a_limit():
@@ -23,3 +23,10 @@ def test_cuts_a_piece_where_it_is_quiet():
     (start, at), (_, end) = halves(audio, (0.0, 9.0))
     assert (start, end) == (0.0, 9.0)
     assert 5 <= at <= 5.5
+
+
+def test_words_the_model_gets_stuck_on_are_kept_once():
+    assert (
+        unstuck("Se her, i og i og i og i og i og i og Så gikk vi.") == "Se her, i og Så gikk vi."
+    )
+    assert unstuck("Nei, nei, nei! Ikke gjør det.") == "Nei, nei, nei! Ikke gjør det."

@@ -17,6 +17,8 @@ PAD = 0.35
 BATCH = 8
 MIN_CONFIDENCE = 0.5
 
+STUCK = re.compile(r"\b(\w.{0,40}?)(?:\W+\1\b){4,}", re.IGNORECASE)
+
 Piece = tuple[float, float]  # start and end in seconds
 
 
@@ -65,6 +67,11 @@ def find_speech(audio) -> list[Piece]:
         max_speech_duration_s=MAX_SECS,
     )
     return [(s["start"] / RATE, s["end"] / RATE) for s in found]
+
+
+def unstuck(text: str) -> str:
+    """Keep words that are repeated over and over only once."""
+    return STUCK.sub(r"\1", text)
 
 
 def split_lines(text: str, start: float, end: float) -> list[dict]:
@@ -149,21 +156,23 @@ class Transcriber:
     def transcribe(self, audio) -> list[dict]:
         heard = self._listen(audio, join_speech(find_speech(audio)))
         # With little text for its length, a piece often has more speech than the model wrote down.
+        # It may also get stuck on a few words, and miss everything after them.
         thin = {
             piece: halves(audio, piece)
             for piece, (text, _) in heard.items()
-            if piece[1] - piece[0] > 5 and len(text) < 6 * (piece[1] - piece[0])
+            if (piece[1] - piece[0] > 5 and len(text) < 6 * (piece[1] - piece[0]))
+            or (piece[1] - piece[0] > 2 and STUCK.search(text))
         }
         again = self._listen(audio, [half for both in thin.values() for half in both])
         for piece, both in thin.items():
-            if sum(len(again[h][0]) for h in both) > len(heard[piece][0]):
+            if sum(len(unstuck(again[h][0])) for h in both) > len(unstuck(heard[piece][0])):
                 del heard[piece]
                 heard |= {h: again[h] for h in both}
         return [
             {**line, "confidence": round(confidence, 2)}
             for (start, end), (text, confidence) in sorted(heard.items())
             if text and confidence >= MIN_CONFIDENCE
-            for line in split_lines(text, start, end)
+            for line in split_lines(unstuck(text), start, end)
         ]
 
 
