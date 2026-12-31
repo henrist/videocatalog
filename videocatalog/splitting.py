@@ -28,6 +28,8 @@ def split_video(
         time_stamp = format_time_filename(start)
 
         output_path = output_dir / f"{stem}_{time_stamp}.mp4"
+        if output_path in output_files:  # two cuts within the same second
+            output_path = output_dir / f"{stem}_{time_stamp}_{segment_num}.mp4"
         output_files.append(output_path)
 
         log(
