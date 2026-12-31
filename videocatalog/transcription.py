@@ -74,6 +74,10 @@ def unstuck(text: str) -> str:
     return STUCK.sub(r"\1", text)
 
 
+def usable(text: str, confidence: float) -> str:
+    return unstuck(text) if confidence >= MIN_CONFIDENCE else ""
+
+
 def split_lines(text: str, start: float, end: float) -> list[dict]:
     """One line per sentence, sharing the time by length."""
     sentences = re.split(r"(?<=[.!?…])\s+(?=[^\W\d_a-zæøå])", text)
@@ -165,14 +169,14 @@ class Transcriber:
         }
         again = self._listen(audio, [half for both in thin.values() for half in both])
         for piece, both in thin.items():
-            if sum(len(unstuck(again[h][0])) for h in both) > len(unstuck(heard[piece][0])):
+            if sum(len(usable(*again[h])) for h in both) > len(usable(*heard[piece])):
                 del heard[piece]
                 heard |= {h: again[h] for h in both}
         return [
             {**line, "confidence": round(confidence, 2)}
             for (start, end), (text, confidence) in sorted(heard.items())
-            if text and confidence >= MIN_CONFIDENCE
-            for line in split_lines(unstuck(text), start, end)
+            if usable(text, confidence)
+            for line in split_lines(usable(text, confidence), start, end)
         ]
 
 

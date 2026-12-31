@@ -1,6 +1,7 @@
 import pytest
 
-from videocatalog.transcription import halves, join_speech, split_lines, unstuck
+from videocatalog import transcription
+from videocatalog.transcription import Transcriber, halves, join_speech, split_lines, unstuck
 
 
 def test_joins_speech_close_together_up_to_a_limit():
@@ -26,7 +27,23 @@ def test_cuts_a_piece_where_it_is_quiet():
 
 
 def test_words_the_model_gets_stuck_on_are_kept_once():
-    assert (
-        unstuck("Se her, i og i og i og i og i og i og Så gikk vi.") == "Se her, i og Så gikk vi."
-    )
+    assert unstuck("Se her, i og i og i og i og i og Så gikk vi.") == "Se her, i og Så gikk vi."
     assert unstuck("Nei, nei, nei! Ikke gjør det.") == "Nei, nei, nei! Ikke gjør det."
+
+
+@pytest.mark.parametrize(
+    ("confidence", "expected"),
+    [(0.9, ["Hei du.", "Nå drar vi."]), (0.1, ["Hei du ja"])],
+)
+def test_a_piece_the_model_gets_stuck_on_is_heard_again(monkeypatch, confidence, expected):
+    np = pytest.importorskip("numpy")
+    monkeypatch.setattr(transcription, "find_speech", lambda audio: [(0.0, 4.0)])
+
+    def recognize(self, pieces):
+        if len(pieces) == 1:
+            return [("Hei du ja ja ja ja ja", 0.9)]
+        return [("Hei du.", confidence), ("Nå drar vi.", confidence)]
+
+    monkeypatch.setattr(Transcriber, "_recognize", recognize)
+    lines = Transcriber.__new__(Transcriber).transcribe(np.ones(16000 * 5, np.float32))
+    assert [line["text"] for line in lines] == expected
