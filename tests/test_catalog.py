@@ -1,6 +1,7 @@
 """Edits, clips and the API, on a small made-up tape."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -91,6 +92,17 @@ def test_stale_edits_are_refused_and_old_versions_kept(data):
         save_edits(tape_dir, first)
     (old,) = (tape_dir / "history").iterdir()
     assert Edits.model_validate_json(old.read_text()) == first
+
+
+def test_only_one_of_two_simultaneous_saves_wins(data):
+    def save(cut):
+        try:
+            return save_edits(data / "TAPE_01", Edits(cuts_added=[cut]))
+        except StaleEditsError:
+            return None
+
+    with ThreadPoolExecutor(8) as pool:
+        assert len([r for r in pool.map(save, range(1, 9)) if r]) == 1
 
 
 def test_moment_must_have_a_length():

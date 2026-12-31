@@ -49,6 +49,7 @@ class Library:
             raise HTTPException(404, "Unknown tape")
         names = ("splits", "cuts", "clock", "edits", "info", "transcript")
         files = [tape_dir / f"{n}.json" for n in names]
+        files += [tape_dir / "looks.npz", tape_dir / "pictures.zip"]
         stamp = tuple(f.stat().st_mtime_ns if f.exists() else 0 for f in files)
         cached = self._tapes.get(tape_id)
         if cached and cached[0] == stamp:

@@ -2,6 +2,7 @@
 
 import json
 import os
+import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -50,6 +51,9 @@ class Edits(BaseModel):
     cuts_added: list[float] = Field(default_factory=list)
 
 
+_saving = threading.Lock()
+
+
 class StaleEditsError(Exception):
     """The edits were changed by someone else since they were loaded."""
 
@@ -67,21 +71,22 @@ def load_edits(tape_dir: Path) -> Edits:
 
 def save_edits(tape_dir: Path, edits: Edits) -> Edits:
     """Save if `edits.rev` is current, keeping every earlier version in history/."""
-    current = load_edits(tape_dir)
-    if edits.rev != current.rev:
-        raise StaleEditsError
-    saved = edits.model_copy(update={"rev": current.rev + 1})
-    tape_dir.mkdir(parents=True, exist_ok=True)
-    path = tape_dir / EDITS_FILE
-    if path.exists():
-        history = tape_dir / "history"
-        history.mkdir(exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        (history / f"edits-{stamp}-r{current.rev}.json").write_bytes(path.read_bytes())
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(saved.model_dump_json(indent=2, exclude_defaults=False))
-    os.replace(tmp, path)
-    return saved
+    with _saving:
+        current = load_edits(tape_dir)
+        if edits.rev != current.rev:
+            raise StaleEditsError
+        saved = edits.model_copy(update={"rev": current.rev + 1})
+        tape_dir.mkdir(parents=True, exist_ok=True)
+        path = tape_dir / EDITS_FILE
+        if path.exists():
+            history = tape_dir / "history"
+            history.mkdir(exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            (history / f"edits-{stamp}-r{current.rev}.json").write_bytes(path.read_bytes())
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(saved.model_dump_json(indent=2, exclude_defaults=False))
+        os.replace(tmp, path)
+        return saved
 
 
 HIDDEN_TAGS: dict[str, HiddenReason] = {"Skjul: TV": "tv", "Skjul: Støy": "noise"}
