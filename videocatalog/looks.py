@@ -8,7 +8,7 @@ done by the server, with a small version of the same model.
 import io
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from functools import cached_property, lru_cache
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +19,10 @@ EVERY_SECS = 3
 BATCH = 64
 MAX_HITS = 200
 SAME_SCENE_SECS = 10
+
+# What makes a good picture to represent a clip, and what does not.
+LOVELY = "a sharp photo of people smiling at the camera"
+DULL = "a blurry photo of nothing"
 
 THEMES = {
     "Snow": "people playing in the snow",
@@ -81,10 +85,16 @@ def look(picture_at: Callable[[float], bytes | None], duration: float, target: P
         vectors.append(_reader().read(batch))
     if not vectors:
         return 0
-    tmp = target / "looks.tmp.npz"
-    np.savez(tmp, times=np.array(times, np.float32), vectors=np.concatenate(vectors))
-    tmp.replace(target / "looks.npz")
+    save_looks(target, np.array(times, np.float32), np.concatenate(vectors))
     return len(times)
+
+
+def save_looks(target: Path, times: np.ndarray, vectors: np.ndarray) -> None:
+    words = _word_reader()
+    lovely = vectors.astype(np.float32) @ (words.read(LOVELY) - words.read(DULL))
+    tmp = target / "looks.tmp.npz"
+    np.savez(tmp, times=times, vectors=vectors, lovely=lovely)
+    tmp.replace(target / "looks.npz")
 
 
 @lru_cache
@@ -113,15 +123,16 @@ class WordReader:
         return (vector / np.linalg.norm(vector)).astype(np.float32)
 
 
+@lru_cache
+def _word_reader() -> WordReader:
+    return WordReader()
+
+
 @dataclass
 class LookIndex:
     data_dir: Path
     _tapes: dict[str, tuple[int, np.ndarray, np.ndarray]] = field(default_factory=dict)
     _words: dict[str, np.ndarray] = field(default_factory=dict)
-
-    @cached_property
-    def _word_reader(self) -> WordReader:
-        return WordReader()
 
     def _load(self) -> dict[str, tuple[int, np.ndarray, np.ndarray]]:
         for path in sorted(self.data_dir.glob("*/looks.npz")):
@@ -159,7 +170,7 @@ class LookIndex:
         if not self._load():
             return []
         if words not in self._words:
-            self._words[words] = self._word_reader.read(words)
+            self._words[words] = _word_reader().read(words)
         return self._best(self._words[words], limit)
 
     def similar(self, tape: str, time: float) -> list[dict]:

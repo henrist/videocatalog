@@ -45,6 +45,7 @@ Video processing pipeline that splits recordings at detected boundaries and serv
 - **utils.py**: Shared utilities (run_ffmpeg, get_video_duration, format_*)
 - **edits.py**: Hand-made edits per tape, tied to time rather than clips. Also converts the old format
 - **catalog.py**: Combines detected cuts, edits and known dates into the library
+- **spoken.py**: Dates people say while filming, with misheard years corrected
 - **search.py**: Search in transcripts
 - **looks.py**: Search in what pictures show (SigLIP 2), scenes that look alike, and the themes on the home page
 - **server.py**: FastAPI: library, edits, search, export and media. Serves the built web app

@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 
+import numpy as np
 from pydantic import BaseModel, Field
 
 from .edits import Edits, load_edits
 from .models import SplitsFile
+from .spoken import spoken_dates
 
 SAME_CUT_SECS = 0.5
 MIN_CLIP_SECS = 0.04
@@ -35,6 +37,13 @@ class Clip(BaseModel):
     end: float
     file: str | None = None  # a ready-made file covering exactly this clip
     blank: bool = False  # nothing to see, and nobody speaking
+    poster: float | None = None  # the time of its best picture
+    lovely: float | None = None  # how good that picture is
+
+
+class SpokenDate(BaseModel):
+    time: float
+    date: str
 
 
 class Tape(BaseModel):
@@ -47,6 +56,7 @@ class Tape(BaseModel):
     transcript: bool = False
     clips: list[Clip]
     recordings: list[Recording] = Field(default_factory=list)
+    spoken: list[SpokenDate] = Field(default_factory=list)  # dates people say while filming
     edits: Edits
 
 
@@ -99,6 +109,26 @@ def mark_blank(clips: list[Clip], blank: list[tuple[float, float]], lines: list[
             clip.blank = not any(clip.start <= line["start"] < clip.end for line in lines)
 
 
+def choose_posters(clips: list[Clip], tape_dir: Path) -> None:
+    """Pick the picture that shows people best, in tapes that `videocatalog look` has seen."""
+    path = tape_dir / "looks.npz"
+    if not path.exists():
+        return
+    with np.load(path) as looks:
+        times, lovely = looks["times"], looks["lovely"]
+    for clip in clips:
+        first, last = np.searchsorted(times, (clip.start, clip.end))
+        if first < last:
+            best = first + int(lovely[first:last].argmax())
+            clip.poster, clip.lovely = float(times[best]), round(float(lovely[best]), 3)
+
+
+def known_years(info: TapeInfo, edits: Edits) -> set[int]:
+    dates = [d for d in (info.date_from, info.date_to, edits.tape.date) if d]
+    years = [int(d[:4]) for d in dates]
+    return set(range(min(years), max(years) + 1)) if years else set()
+
+
 def load_tape(tape_dir: Path) -> Tape | None:
     splits_path = tape_dir / "splits.json"
     splits = SplitsFile.load(splits_path) if splits_path.exists() else None
@@ -114,9 +144,12 @@ def load_tape(tape_dir: Path) -> Tape | None:
         found = [c["time"] for c in analysis["cuts"]] if analysis else []
         cuts = merge_cuts(found, recordings)
     clips = build_clips(splits, cuts, duration, edits)
+    choose_posters(clips, tape_dir)
     transcript = _load_json(tape_dir / "transcript.json", None)
+    lines = transcript["segments"] if transcript else []
     if analysis:
-        mark_blank(clips, analysis["blank"], transcript["segments"] if transcript else [])
+        mark_blank(clips, analysis["blank"], lines)
+    spoken = [SpokenDate(**d) for d in spoken_dates(lines, known_years(info, edits))]
     return Tape(
         id=tape_dir.name,
         info=info,
@@ -126,6 +159,7 @@ def load_tape(tape_dir: Path) -> Tape | None:
         transcript=transcript is not None,
         clips=clips,
         recordings=recordings,
+        spoken=spoken,
         edits=edits,
     )
 
