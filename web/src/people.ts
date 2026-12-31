@@ -46,13 +46,16 @@ export async function changePeople(
   const res = await fetch(`/api/people/${action}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, faces: faces.map(({ tape, time }) => ({ tape, time })) }),
+    body: JSON.stringify({
+      name,
+      faces: faces.map(({ tape, time, face }) => ({ tape, time, face })),
+    }),
   }).catch(() => null)
   if (res?.ok) people.set(await res.json())
   else notify("Could not save. Check the connection and try again.")
 }
 
-export const faceUrl = (s: Sighting) => `/media/faces/${s.tape}/${s.face}.webp`
+export const faceUrl = (s: Sighting) => `/media/faces/${s.tape}/${s.face}.webp?t=${s.time}`
 
 export interface Person {
   name: string

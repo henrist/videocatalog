@@ -35,22 +35,45 @@ def test_groups_the_same_person_across_tapes(index):
 
 
 def test_one_named_face_finds_the_rest(index):
-    assert summary(index.name("Kari", [FaceRef(tape="A", time=1)])) == [("Kari", 5), (None, 4)]
+    assert summary(index.name("Kari", [FaceRef(tape="A", time=1, face=0)])) == [
+        ("Kari", 5),
+        (None, 4),
+    ]
     again = PeopleIndex(index.data_dir)
     assert summary(again.groups()) == [("Kari", 5), (None, 4)]
 
 
 def test_a_rejected_face_leaves_the_person(index):
-    index.name("Kari", [FaceRef(tape="A", time=1)])
-    groups = index.reject("Kari", [FaceRef(tape="B", time=1)])
+    index.name("Kari", [FaceRef(tape="A", time=1, face=0)])
+    groups = index.reject("Kari", [FaceRef(tape="B", time=1, face=0)])
     assert summary(groups)[0] == ("Kari", 4)
 
 
 def test_moving_a_face_to_another_name(index):
-    face = [FaceRef(tape="A", time=1)]
+    face = [FaceRef(tape="A", time=1, face=0)]
     index.name("Kari", face)
     assert summary(index.name("Ola", face)) == [("Ola", 5), (None, 4)]
 
 
 def test_ignored_groups_stay_away(index):
-    assert summary(index.ignore([FaceRef(tape="A", time=1)])) == [(None, 4)]
+    assert summary(index.ignore([FaceRef(tape="A", time=1, face=0)])) == [(None, 4)]
+
+
+def test_two_people_in_one_picture_are_told_apart(index):
+    """Also after faces are read anew, in another order."""
+    path = index.data_dir / "A" / "faces.npz"
+    saved = dict(np.load(path))
+    saved["best"][:] = 5
+    np.savez(path, **saved)
+    named = index.name("Ola", [FaceRef(tape="A", time=5, face=3)])
+    assert summary(named)[0] == ("Ola", 4)
+    np.savez(path, **{k: v[::-1] for k, v in saved.items()})
+    assert summary(PeopleIndex(index.data_dir).groups())[0] == ("Ola", 4)
+
+
+def test_corrections_stay_when_someone_else_is_named(index):
+    face = [FaceRef(tape="A", time=1, face=0)]
+    index.name("Kari", face)
+    index.reject("Kari", face)
+    index.name("Ola", [FaceRef(tape="A", time=31, face=3)])
+    assert "Kari" in (index.data_dir / "people.json").read_text()
