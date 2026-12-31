@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react"
 import { buildLibrary, emptyDetails, highlights, type Library, sameRange } from "./model"
 import type { Clip, Details, Edits, Tape } from "./types"
 
-function createStore<T>(initial: T) {
+export function createStore<T>(initial: T) {
   let value = initial
   const listeners = new Set<() => void>()
   return {
@@ -18,7 +18,7 @@ function createStore<T>(initial: T) {
   }
 }
 
-function useStore<T>(store: ReturnType<typeof createStore<T>>): T {
+export function useStore<T>(store: ReturnType<typeof createStore<T>>): T {
   return useSyncExternalStore(store.subscribe, store.get)
 }
 

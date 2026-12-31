@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { formatLength } from "../dates"
 import { Icon, type IconName } from "../icons"
 import { highlight, tapeTitle } from "../model"
+import { useWho } from "../people"
 import { share } from "../share"
 import {
   clipRange,
@@ -94,6 +95,7 @@ export function Player({
   const [whole, setWhole] = useState(-1)
   const until = playing.short && whole !== playing.index ? highlight(clip).end : clip.end
   const next = playing.clips[playing.index + 1]
+  const who = useWho(clip)
   const lines = useTranscript(clip.tape)
   const line = captions ? lines.find((l) => l.start <= time && time < l.end + 0.4) : undefined
 
@@ -307,6 +309,19 @@ export function Player({
               .join(" · ")}
           </span>
         </div>
+        {who.map((name) => (
+          <button
+            key={name}
+            type="button"
+            className="ontape"
+            onClick={() => {
+              stop()
+              navigate(`/person/${encodeURIComponent(name)}`)
+            }}
+          >
+            <Icon name="people" /> {name}
+          </button>
+        ))}
         <button
           type="button"
           className="ontape"

@@ -140,6 +140,9 @@ nav.main [aria-current] .icon {
     padding: 6px 0;
     min-height: 48px;
   }
+  nav.main button {
+    display: none;
+  }
   main {
     padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
@@ -457,6 +460,84 @@ nav.main [aria-current] .icon {
   width: 150px;
   flex: none;
   border-radius: var(--radius);
+}
+
+/* People */
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 20px 14px;
+}
+.people > * {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  text-align: center;
+}
+.people img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.people > :hover img {
+  filter: brightness(1.15);
+}
+.unnamed {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 28px 20px;
+}
+.who {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  justify-items: start;
+}
+.who[aria-busy="true"] {
+  opacity: 0.5;
+}
+.who .pair {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.who .pair input {
+  flex: 1;
+  background: var(--raised);
+}
+.who small {
+  color: var(--soft);
+}
+.allfaces img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.allfaces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 4px;
+}
+.who .allfaces {
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.tools-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+.allfaces [aria-pressed="true"] {
+  outline: 3px solid var(--red);
+  outline-offset: -3px;
+}
+.allfaces [aria-pressed="true"] img {
+  opacity: 0.4;
 }
 
 /* Tags */
@@ -1037,6 +1118,7 @@ textarea::placeholder {
   font-size: 15px;
 }
 .sheet :is(input:not([type="checkbox"]), textarea, select),
+.who input,
 .tagfield {
   width: 100%;
   min-height: 46px;
