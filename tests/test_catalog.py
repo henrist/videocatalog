@@ -89,7 +89,7 @@ def test_joining_removes_one_cut_even_with_another_close_by(data):
     cuts = [{"time": t, "score": 0.9} for t in (10.0, 10.4)]
     found = {"duration": 60, "cuts": cuts, "blank": []}
     (data / "TAPE_01" / "cuts.json").write_text(json.dumps(found))
-    assert len(spans(load_tape(data / "TAPE_01"))) == 2
+    assert spans(load_tape(data / "TAPE_01")) == [(0, 10.4), (10.4, 60)]
 
 
 def test_hidden_seconds_stay_apart_from_the_rest(data):
@@ -105,6 +105,7 @@ def test_old_edits_are_kept_when_clips_are_made_anew(data):
     (tape_dir / "splits.json").unlink()
     assert [(m.title, m.start, m.end) for m in load_edits(tape_dir).moments] == [("Trip", 10, 20)]
 
+    assert not list(tape_dir.glob("*.tmp"))
     newer = save_edits(tape_dir, Edits(rev=1, cuts_added=[5.0]))
     keep_legacy(tape_dir)
     assert load_edits(tape_dir) == newer

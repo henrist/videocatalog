@@ -93,9 +93,13 @@ def keep_legacy(tape_dir: Path) -> None:
     """Convert old edits for good. Call this before the clip files they refer to change."""
     if (tape_dir / LEGACY_FILE).exists() and not (tape_dir / EDITS_FILE).exists():
         edits = load_edits(tape_dir).model_copy(update={"rev": 1})
-        # "x" never overwrites what the server may have saved in the meantime.
-        with (tape_dir / EDITS_FILE).open("x") as f:
-            f.write(edits.model_dump_json(indent=2))
+        tmp = tape_dir / "edits.converted.tmp"
+        tmp.write_text(edits.model_dump_json(indent=2))
+        # The server may have saved in the meantime, and that is newer.
+        if (tape_dir / EDITS_FILE).exists():
+            tmp.unlink()
+        else:
+            os.replace(tmp, tape_dir / EDITS_FILE)
 
 
 HIDDEN_TAGS: dict[str, HiddenReason] = {"Skjul: TV": "tv", "Skjul: Støy": "noise"}
