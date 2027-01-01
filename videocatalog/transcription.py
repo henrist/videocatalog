@@ -27,7 +27,8 @@ RATE = 16000
 MAX_SECS = 15.0  # longer pieces make the model skip speech
 JOIN_GAP = 1.2
 PAD = 0.35
-BATCH = 8
+BATCH = 4
+WORDINGS = 4  # weighed against each other. More is slower, and hardly better
 MIN_CONFIDENCE = 0.5
 
 STUCK = re.compile(r"\b(\w.{0,40}?)(?:\W+\1\b){4,}", re.IGNORECASE)
@@ -151,6 +152,7 @@ class Transcriber:
             out = self.model.generate(
                 **batch,
                 do_sample=False,
+                num_beams=WORDINGS,
                 max_new_tokens=200,
                 eos_token_id=tokenizer.eos_token_id,
                 pad_token_id=tokenizer.pad_token_id,
@@ -158,18 +160,10 @@ class Transcriber:
                 return_dict_in_generate=True,
             )
         tokens = out.sequences[:, batch["input_ids"].shape[1] :]
-        chances = torch.stack(
-            [
-                s.float().softmax(-1).gather(1, tokens[:, i : i + 1])[:, 0]
-                for i, s in enumerate(out.scores)
-            ],
-            1,
-        )
-        for row, chance in zip(tokens, chances, strict=True):
-            real = (row != tokenizer.pad_token_id) & (row != tokenizer.eos_token_id)
-            text = tokenizer.decode(row[real], skip_special_tokens=True).strip()
-            confidence = chance[real].log().mean().exp().item() if real.any() else 0.0
-            yield text, confidence
+        texts = tokenizer.batch_decode(tokens, skip_special_tokens=True)
+        confidences = out.sequences_scores.float().exp().tolist()
+        for text, confidence in zip(texts, confidences, strict=True):
+            yield text.strip(), confidence
 
     def _listen(self, audio, pieces: list[Piece]) -> dict[Piece, tuple[str, float]]:
         by_length = sorted(pieces, key=lambda p: p[1] - p[0])
