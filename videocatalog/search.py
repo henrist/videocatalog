@@ -1,10 +1,11 @@
 """Search in what is said on the tapes."""
 
-import json
 import re
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .said import SAID_FILE, TRANSCRIPT_FILE, Question, load_lines, questions
 
 MAX_HITS = 300
 
@@ -17,16 +18,17 @@ def normalize(text: str) -> str:
 @dataclass
 class TranscriptIndex:
     data_dir: Path
-    _cache: dict[str, tuple[int, list[dict], list[str]]] = field(default_factory=dict)
+    _cache: dict[str, tuple[list[int], list[dict], list[str]]] = field(default_factory=dict)
 
-    def _load(self, tape_id: str) -> tuple[int, list[dict], list[str]] | None:
-        path = self.data_dir / tape_id / "transcript.json"
-        if not path.exists():
+    def _load(self, tape_id: str) -> tuple[list[int], list[dict], list[str]] | None:
+        tape_dir = self.data_dir / tape_id
+        files = [tape_dir / TRANSCRIPT_FILE, tape_dir / SAID_FILE]
+        stamp = [f.stat().st_mtime_ns if f.exists() else 0 for f in files]
+        if not any(stamp):
             return None
-        stamp = path.stat().st_mtime_ns
         cached = self._cache.get(tape_id)
         if not cached or cached[0] != stamp:
-            lines = json.loads(path.read_text())["segments"]
+            lines = load_lines(tape_dir)
             cached = (stamp, lines, [normalize(line["text"]) for line in lines])
             self._cache[tape_id] = cached
         return cached
@@ -34,6 +36,10 @@ class TranscriptIndex:
     def lines(self, tape_id: str) -> list[dict]:
         loaded = self._load(tape_id)
         return loaded[1] if loaded else []
+
+    def questions(self) -> list[Question]:
+        tapes = sorted(path.parent.name for path in self.data_dir.glob(f"*/{TRANSCRIPT_FILE}"))
+        return [question for tape in tapes for question in questions(tape, self.lines(tape))]
 
     def search(self, query: str) -> list[dict]:
         """Lines containing every word, or the start of it. Whole phrases come first."""

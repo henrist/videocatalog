@@ -146,7 +146,8 @@ Each tape has a directory in the data directory:
 - `info.json` - optional: `label`, `format`, `date_from`, `date_to`, `duration`
 - `clock.json` - optional: when each stretch was filmed, from the camera's clock. Make it from a DV file with `python3 videocatalog/dvclock.py tape.avi clock.json`
 - `stamps.json` - optional: dates seen in the picture, with times
-- `transcript.json` - optional: what is said, with times
+- `transcript.json` - optional: what is said, with times. Another program may improve it, and add `unsure` to a line (the numbers of the words that are probably wrong) and `ask`: a list of `{"at", "count", "end", "options"}`, for words in the line that the app should ask you about. `at` is the number of the first word, and `end` is when they have been said
+- `said.json` - the lines you have corrected, with the lines they replace and when, so they survive a new transcript. It is never written by anything but the app
 - `looks.npz` - optional: what the pictures show, for search
 - `clips/` - files for clips that `process` did not make
 - `faces.npz` and `faces.zip` - optional: faces, and a picture of each

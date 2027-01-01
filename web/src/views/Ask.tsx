@@ -167,7 +167,7 @@ function Question({
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || document.body.classList.contains("playing")) return
+      if (e.repeat || e.metaKey || e.ctrlKey || document.body.classList.contains("playing")) return
       if ((e.target as HTMLElement).closest("input")) return
       const action = { y: maybe && (() => say(maybe)), n: maybe && no, s: onNext }[e.key]
       if (!action) return

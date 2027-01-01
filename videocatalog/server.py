@@ -20,6 +20,7 @@ from .loginproxy import LoginProxy
 from .looks import LookIndex
 from .people import Answer, Change, Group, OutdatedError, PeopleIndex
 from .pictures import read_picture, read_zipped
+from .said import LineChangedError, Question, Said, add_said, undo_said
 from .search import TranscriptIndex
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -55,7 +56,7 @@ class Library:
         tape_dir = self.config.data_dir / tape_id
         if tape_dir.parent != self.config.data_dir or not tape_dir.is_dir():
             raise HTTPException(404, "Unknown tape")
-        names = ("splits", "cuts", "clock", "stamps", "edits", "info", "transcript")
+        names = ("splits", "cuts", "clock", "stamps", "edits", "info", "transcript", "said")
         files = [tape_dir / f"{n}.json" for n in names]
         files += [tape_dir / "looks.npz", tape_dir / "pictures.zip", tape_dir / CLIPS_DIR]
         stamp = tuple(f.stat().st_mtime_ns if f.exists() else 0 for f in files)
@@ -133,6 +134,25 @@ def create_app(config: Config) -> FastAPI:
     def get_transcript(tape_id: str) -> list[dict]:
         library.get(tape_id)
         return transcripts.lines(tape_id)
+
+    @app.post("/api/tapes/{tape_id}/said")
+    def correct_transcript(tape_id: str, said: Said) -> list[dict]:
+        library.get(tape_id)
+        try:
+            add_said(config.data_dir / tape_id, said)
+        except LineChangedError:
+            raise HTTPException(409, "This line has changed") from None
+        return transcripts.lines(tape_id)
+
+    @app.post("/api/tapes/{tape_id}/said/undo")
+    def undo_correction(tape_id: str, said: Said) -> list[dict]:
+        library.get(tape_id)
+        undo_said(config.data_dir / tape_id, said)
+        return transcripts.lines(tape_id)
+
+    @app.get("/api/questions")
+    def get_questions() -> list[Question]:
+        return transcripts.questions()
 
     @app.get("/api/search")
     def search(q: str = Query(min_length=2, max_length=200)) -> list[dict]:

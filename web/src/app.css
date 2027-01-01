@@ -1147,14 +1147,14 @@ textarea::placeholder {
   align-items: center;
   padding: max(12px, env(safe-area-inset-top)) 16px 12px 24px;
 }
-.transcript header + div {
+.transcript > div {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 0 24px 40vh;
   font-size: 17px;
 }
-.transcript header + div > div {
+.transcript > div > div {
   content-visibility: auto;
   contain-intrinsic-height: auto 32px;
 }
@@ -1171,6 +1171,65 @@ textarea::placeholder {
 }
 .transcript p.now {
   color: var(--ink);
+}
+.transcript .doubt,
+.question mark {
+  color: inherit;
+  background: none;
+  text-decoration: underline dotted var(--red);
+  text-underline-offset: 4px;
+}
+/* As tall as the line it replaces. */
+.transcript textarea {
+  display: block;
+  width: calc(100% + 18px);
+  margin: -7px -9px;
+  padding: 6px 8px;
+  font: inherit;
+  color: inherit;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  field-sizing: content;
+}
+.transcript .hint {
+  padding: 0 24px 8px;
+}
+.transcript header h2 {
+  flex: 1;
+}
+.transcript .round.on {
+  color: var(--bg);
+  background: var(--ink);
+}
+.heard {
+  display: grid;
+  gap: 14px;
+}
+.heard video {
+  width: 100%;
+  max-height: 60vh;
+  background: #000;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.question .line {
+  font-size: 22px;
+  color: var(--ink);
+}
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.options .btn {
+  min-height: 54px;
+  font-size: 18px;
+}
+.help-out {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .transcript .unsure {
   font-style: italic;

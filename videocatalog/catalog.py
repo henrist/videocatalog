@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from .clipfiles import CLIPS_DIR, clip_name
 from .edits import Edits, load_edits
 from .models import SplitsFile
+from .said import TRANSCRIPT_FILE, load_lines
 from .spoken import spoken_dates
 from .stamps import believable
 
@@ -182,8 +183,7 @@ def load_tape(tape_dir: Path) -> Tape | None:
         name = clip_name(tape_dir.name, clip.start, clip.end)
         clip.file = clip.file or (name if name in made else None)
     choose_posters(clips, tape_dir)
-    transcript = _load_json(tape_dir / "transcript.json", None)
-    lines = transcript["segments"] if transcript else []
+    lines = load_lines(tape_dir)
     if analysis:
         mark_blank(clips, analysis["blank"], lines)
     years = known_years(info, edits)
@@ -196,7 +196,7 @@ def load_tape(tape_dir: Path) -> Tape | None:
         duration=duration,
         split=bool(splits or cuts),
         pictures=(tape_dir / "pictures.zip").exists(),
-        transcript=transcript is not None,
+        transcript=(tape_dir / TRANSCRIPT_FILE).exists(),
         clips=clips,
         recordings=recordings,
         dates=[KnownDate(**d) for d in dates],

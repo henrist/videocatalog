@@ -15,6 +15,7 @@ import { Button, go } from "./ui"
 import { Ask } from "./views/Ask"
 import { DetailsSheet } from "./views/DetailsSheet"
 import { Events, Home } from "./views/Home"
+import { Listen } from "./views/Listen"
 import { People, PersonPage } from "./views/People"
 import { Player } from "./views/Player"
 import { EventPage, Search, Similar, ThemePage } from "./views/Search"
@@ -82,6 +83,7 @@ export function App() {
     if (page === "tape") return <TapePage key={rest[0]} id={rest[0] ?? ""} onEdit={setEditing} />
     if (page === "day") return <DayPage day={rest[0] ?? ""} />
     if (page === "people") return <People />
+    if (page === "listen") return <Listen />
     if (page === "ask") return <Ask start={new URLSearchParams(query).get("first")} />
     if (page === "person") return <PersonPage key={rest[0]} name={rest[0] ?? ""} />
     if (page === "events") return <Events />

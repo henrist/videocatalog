@@ -3,6 +3,7 @@ import { formatLength } from "../dates"
 import { Icon, type IconName } from "../icons"
 import { highlight, tapeTitle } from "../model"
 import { useWho } from "../people"
+import { correct, useTranscript } from "../said"
 import { share } from "../share"
 import {
   clipRange,
@@ -19,12 +20,12 @@ import {
   stop,
   useLibrary,
 } from "../store"
-import type { Clip, HiddenReason, Tape } from "../types"
+import type { Clip, HiddenReason } from "../types"
 import { Frames } from "../ui"
 import { markSeen } from "../watched"
 import { caption } from "./Home"
 import { TapeStrip } from "./TapeStrip"
-import { type Line, Transcript } from "./Transcript"
+import { Transcript } from "./Transcript"
 
 const READING = "reading"
 
@@ -44,21 +45,6 @@ function cue(el: HTMLVideoElement, clip: Clip, time: number) {
     el.currentTime = time - media.offset
   } else if (Math.abs(el.currentTime + media.offset - time) > 0.4)
     el.currentTime = time - media.offset
-}
-
-function useTranscript(tape: Tape) {
-  const [lines, setLines] = useState<Line[]>([])
-  useEffect(() => {
-    setLines([])
-    if (!tape.transcript) return
-    const abort = new AbortController()
-    fetch(`/api/tapes/${tape.id}/transcript`, { signal: abort.signal })
-      .then((r) => r.json())
-      .then(setLines)
-      .catch(() => {})
-    return () => abort.abort()
-  }, [tape.id, tape.transcript])
-  return lines
 }
 
 export function Player({
@@ -95,7 +81,7 @@ export function Player({
   const until = playing.short && whole !== playing.index ? highlight(clip).end : clip.end
   const next = playing.clips[playing.index + 1]
   const who = useWho(clip)
-  const lines = useTranscript(clip.tape)
+  const [lines, putLines] = useTranscript(clip.tape)
   const textBeside = reading && lines.length > 0
   const line =
     captions && !textBeside ? lines.find((l) => l.start <= time && time < l.end + 0.4) : undefined
@@ -229,6 +215,7 @@ export function Player({
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (covered || e.metaKey || e.ctrlKey || e.altKey) return
+      if ((e.target as HTMLElement).closest("textarea")) return
       const action = latest.current[e.key]
       if (!action) return
       e.preventDefault()
@@ -466,7 +453,19 @@ export function Player({
     <>
       {player}
       {textBeside && (
-        <Transcript lines={lines} time={time} onSeek={jumpToWord} onClose={() => read(false)} />
+        <Transcript
+          tape={clip.tape.id}
+          lines={lines}
+          time={time}
+          onSeek={jumpToWord}
+          onCorrect={async (said) => {
+            const { id } = clip.tape
+            const fixed = await correct(id, said, "Corrected", (before) => putLines(id, before))
+            putLines(id, fixed)
+            return fixed !== null
+          }}
+          onClose={() => read(false)}
+        />
       )}
     </>
   )

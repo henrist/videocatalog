@@ -41,7 +41,11 @@ export const useToast = () => useStore(toast)
 let toastTimer = 0
 export function notify(text: string, undo?: () => void) {
   clearTimeout(toastTimer)
-  toast.set({ text, undo })
+  const once = () => {
+    toast.set(null) // so that a second click does not undo something else
+    undo?.()
+  }
+  toast.set({ text, undo: undo && once })
   toastTimer = window.setTimeout(() => toast.set(null), undo ? 7000 : 3500)
 }
 
@@ -54,6 +58,16 @@ function replaceTape(tape: Tape) {
   )
   library.set(next)
   requeue(next.byTape.get(tape.id) ?? [])
+}
+
+/** Read a tape again after something other than its edits changed. */
+export function refreshTape(id: string) {
+  const run = async () => {
+    const res = await fetch(`/api/tapes/${id}`)
+    if (!res.ok) throw new Error(`The server answered ${res.status}`)
+    replaceTape(await res.json())
+  }
+  queue = queue.then(run).catch(() => notify("Saved, but reload to see everything up to date."))
 }
 
 /** Put clips that were just cut or joined in place of the ones that were waiting to play. */

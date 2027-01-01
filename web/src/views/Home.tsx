@@ -3,8 +3,9 @@ import { formatHours, yearOf } from "../dates"
 import { Icon } from "../icons"
 import { toScenes, useList } from "../looks"
 import { best, shuffled, tapeTitle, totalLength, watchable } from "../model"
-import { useNamed } from "../people"
-import { play, useLibrary } from "../store"
+import { useNamed, usePeople } from "../people"
+import { useQuestions } from "../said"
+import { navigate, play, useLibrary } from "../store"
 import type { Clip } from "../types"
 import { Button, ClipCard, EventCard, Frames, go, Row, TagLink } from "../ui"
 import { loadSeen } from "../watched"
@@ -86,6 +87,32 @@ function Themes() {
   )
 }
 
+/** What only someone who was there can answer. */
+function HelpOut() {
+  const unnamed = (usePeople() ?? []).filter((g) => !g.name).length
+  const unclear = useQuestions()?.length ?? 0
+  if (!unnamed && !unclear) return null
+  return (
+    <section className="row">
+      <header>
+        <h2>Do you remember?</h2>
+      </header>
+      <div className="help-out">
+        {unnamed > 0 && (
+          <Button icon="people" onClick={() => navigate("/ask")}>
+            Who is this? {unnamed} to go
+          </Button>
+        )}
+        {unclear > 0 && (
+          <Button icon="words" onClick={() => navigate("/listen")}>
+            What do they say? {unclear} to go
+          </Button>
+        )}
+      </div>
+    </section>
+  )
+}
+
 export function Home() {
   const lib = useLibrary()
   const good = useMemo(() => watchable(lib.visible), [lib.visible])
@@ -125,6 +152,7 @@ export function Home() {
           <Persons groups={named.slice(0, 16)} />
         </section>
       )}
+      <HelpOut />
       {season.length > 3 && <Row title="This time of year">{row(season, "This time of year")}</Row>}
       {events.length > 0 && (
         <Row
