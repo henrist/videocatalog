@@ -19,6 +19,10 @@ NEW_NAMES = {
     r"^thinker\.audio_tower\.proj2\.": "model.multi_modal_projector.linear_2.",
     r"^thinker\.": "model.",
 }
+# Write every word that is said, instead of a tidied text that leaves out more than it should.
+# The base model has another name for the token Nordlyd knows as <verbatim>.
+VERBATIM = "\n<blank1>"
+HESITATION = re.compile(r"(?<!\w)(?:ee+h*m*|ehm*|øø+|øhm*)(?![\w?])[.,…]*\s*(\w?)", re.IGNORECASE)
 RATE = 16000
 MAX_SECS = 15.0  # longer pieces make the model skip speech
 JOIN_GAP = 1.2
@@ -83,8 +87,12 @@ def unstuck(text: str) -> str:
     return STUCK.sub(r"\1", text)
 
 
+def without_hesitation(text: str) -> str:
+    return HESITATION.sub(lambda m: m[1].upper() if m[0][0].isupper() else m[1], text).strip()
+
+
 def usable(text: str, confidence: float) -> str:
-    return unstuck(text) if confidence >= MIN_CONFIDENCE else ""
+    return without_hesitation(unstuck(text)) if confidence >= MIN_CONFIDENCE else ""
 
 
 def split_lines(text: str, start: float, end: float) -> list[dict]:
@@ -128,7 +136,7 @@ class Transcriber:
             ],
             tokenize=False,
             add_generation_prompt=True,
-        )
+        ).replace("<|audio_end|>", f"<|audio_end|>{VERBATIM}")
         tokenizer = self.processor.tokenizer
         batch = self.processor(
             text=[f"{prompt}language Norwegian<asr_text>"] * len(pieces),

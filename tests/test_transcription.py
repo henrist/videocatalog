@@ -1,7 +1,14 @@
 import pytest
 
 from videocatalog import transcription
-from videocatalog.transcription import Transcriber, halves, join_speech, split_lines, unstuck
+from videocatalog.transcription import (
+    Transcriber,
+    halves,
+    join_speech,
+    split_lines,
+    unstuck,
+    without_hesitation,
+)
 
 
 def test_joins_speech_close_together_up_to_a_limit():
@@ -29,6 +36,13 @@ def test_cuts_a_piece_where_it_is_quiet():
 def test_words_the_model_gets_stuck_on_are_kept_once():
     assert unstuck("Se her, i og i og i og i og i og Så gikk vi.") == "Se her, i og Så gikk vi."
     assert unstuck("Nei, nei, nei! Ikke gjør det.") == "Nei, nei, nei! Ikke gjør det."
+
+
+def test_hesitation_is_left_out():
+    assert (
+        without_hesitation("Ee…, så lenge han… ehm, ja, får lov.") == "Så lenge han… ja, får lov."
+    )
+    assert without_hesitation("Eventyr på en øy, mm, eh? Eh…") == "Eventyr på en øy, mm, eh?"
 
 
 @pytest.mark.parametrize(
