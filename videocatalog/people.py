@@ -14,6 +14,8 @@ from pathlib import Path
 import numpy as np
 from pydantic import BaseModel, Field
 
+from .arrays import load_arrays
+
 PEOPLE_FILE = "people.json"
 MIN_QUALITY = 20
 SAME_PERSON = 0.5  # as someone who has a name
@@ -76,21 +78,27 @@ def group_faces(vectors: np.ndarray, quality: np.ndarray, least: float) -> list[
     sizes = np.zeros(len(vectors))
     owner = np.empty(len(vectors), int)
     count = 0
-    for i in np.argsort(-quality):
-        alike = means[:count] @ vectors[i]
-        g = int(alike.argmax()) if count else 0
-        if not count or alike[g] < least:
-            g = count
-            count += 1
-            means[g] = 0
-        sizes[g] += 1
-        means[g] += (vectors[i] - means[g]) / sizes[g]
-        owner[i] = g
+    order = np.argsort(-quality)
+    for start in range(0, len(order), 256):
+        some = vectors[order[start : start + 256]]
+        # Compared all at once, which is faster, and again with each group that changes.
+        alike = np.full((len(some), count + len(some)), -1, np.float32)
+        alike[:, :count] = some @ means[:count].T
+        for n, vector in enumerate(some):
+            g = int(alike[n].argmax())
+            if alike[n, g] < least:
+                g = count
+                count += 1
+                means[g] = 0
+            sizes[g] += 1
+            means[g] += (vector - means[g]) / sizes[g]
+            alike[n + 1 :, g] = some[n + 1 :] @ means[g]
+            owner[order[start + n]] = g
     means, sizes = means[:count], sizes[:count]
 
     # Merging all pairs that are closest to each other gives the same groups as one pair at a time.
+    closest, alike = _closest(means, np.arange(len(means)))
     while len(means) > 1:
-        closest, alike = _closest(means)
         every = np.arange(len(means))
         a = every[(alike >= least) & (closest[closest] == every) & (every < closest)]
         if not len(a):
@@ -104,18 +112,26 @@ def group_faces(vectors: np.ndarray, quality: np.ndarray, least: float) -> list[
         number[left] = np.arange(len(left))
         number[b] = number[a]
         owner, means, sizes = number[owner], means[left], sizes[left]
+        # Only those that were merged, or were closest to one that was, have a new closest. A merged
+        # group is never more like a third one than the more alike of its two halves was.
+        stale = np.isin(closest, np.concatenate([a, b])) | np.isin(every, a)
+        closest, alike, stale = number[closest[left]], alike[left], np.flatnonzero(stale[left])
+        closest[stale], alike[stale] = _closest(means, stale)
     in_order = np.argsort(owner, kind="stable")
     groups = np.split(in_order, np.cumsum(np.bincount(owner))[:-1])
     return [np.array(g) for g in sorted(groups, key=len, reverse=True)]
 
 
-def _closest(means: np.ndarray, step: int = 4096) -> tuple[np.ndarray, np.ndarray]:
-    """For each group, which other group is most like it, and how much."""
-    closest, best = np.empty(len(means), int), np.empty(len(means), np.float32)
-    for start in range(0, len(means), step):
-        alike = means[start : start + step] @ means.T
-        rows = np.arange(len(alike))
-        alike[rows, start + rows] = -1
+def _closest(
+    means: np.ndarray, some: np.ndarray, step: int = 4096
+) -> tuple[np.ndarray, np.ndarray]:
+    """For some of the groups, which other group is most like each, and how much."""
+    closest, best = np.empty(len(some), int), np.empty(len(some), np.float32)
+    for start in range(0, len(some), step):
+        part = some[start : start + step]
+        alike = means[part] @ means.T
+        rows = np.arange(len(part))
+        alike[rows, part] = -1
         closest[start : start + step] = found = alike.argmax(1)
         best[start : start + step] = alike[rows, found]
     return closest, best
@@ -161,8 +177,8 @@ class _Faces:
 def _read_faces(data_dir: Path) -> _Faces:
     sightings: list[Sighting] = []
     quality, vectors = [np.zeros(0, np.float32)], [np.zeros((0, 512), np.float32)]
-    for path in sorted(data_dir.glob("*/faces.npz")):
-        with np.load(path) as saved:
+    for path, saved in load_arrays(sorted(data_dir.glob("*/faces.npz"))):
+        with saved:
             places = zip(saved["spans"].tolist(), saved["best"].tolist(), strict=True)
             quality.append(saved["quality"])
             vectors.append(saved["vectors"].astype(np.float32))

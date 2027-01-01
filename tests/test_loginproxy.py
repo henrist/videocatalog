@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from videocatalog.loginproxy import LoginProxy
+from videocatalog.server import Config, run_server
 
 
 @pytest.fixture
@@ -42,3 +43,15 @@ def test_an_empty_password_file_is_refused(tmp_path):
     (tmp_path / "password").write_text("\n")
     with pytest.raises(ValueError):
         LoginProxy("10.0.0.8", "video.example.org", str(tmp_path / "password"))
+
+
+def test_the_server_uses_it(tmp_path, monkeypatch):
+    started = {}
+    monkeypatch.setattr("uvicorn.run", lambda app, **kw: started.update(kw, app=app))
+    (tmp_path / "password").write_text("secret")
+    proxy = LoginProxy("10.0.0.8", "video.example.org", str(tmp_path / "password"))
+    config = Config(output_dir=tmp_path, data_dir=tmp_path, tapes_dir=None)
+    run_server(config, host="127.0.0.1", port=8000, proxy=proxy)
+    for address, answer in (("127.0.0.1", 200), ("10.0.0.9", 403)):
+        client = TestClient(started["app"], base_url="http://localhost", client=(address, 1234))
+        assert client.get("/api/library").status_code == answer

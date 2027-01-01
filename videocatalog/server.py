@@ -2,6 +2,7 @@
 
 import subprocess
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -39,6 +40,7 @@ class Library:
     config: Config
     _tapes: dict[str, tuple[tuple, Tape]] = field(default_factory=dict)
     _videos: dict[str, Path] | None = None
+    _reading: threading.Lock = field(default_factory=threading.Lock)
 
     @property
     def videos(self) -> dict[str, Path]:
@@ -66,14 +68,17 @@ class Library:
         return tape
 
     def all(self) -> list[Tape]:
-        tapes = []
-        for d in sorted(self.config.data_dir.iterdir()):
-            if d.is_dir():
-                try:
-                    tapes.append(self.get(d.name))
-                except HTTPException:
-                    continue
-        return tapes
+        def read(tape_id: str) -> Tape | None:
+            try:
+                return self.get(tape_id)
+            except HTTPException:
+                return None
+
+        # The files may be on a network drive, where most of the time goes to waiting.
+        with self._reading, ThreadPoolExecutor(16) as pool:
+            _ = self.videos  # found once here, and not by each reader
+            names = sorted(d.name for d in self.config.data_dir.iterdir() if d.is_dir())
+            return [tape for tape in pool.map(read, names) if tape]
 
 
 class FacesRequest(BaseModel):
@@ -93,8 +98,9 @@ def create_app(config: Config) -> FastAPI:
     transcripts = TranscriptIndex(config.data_dir)
     looks = LookIndex(config.data_dir)
     people = PeopleIndex(config.data_dir)
-    # Sorting the faces of many tapes takes a while, so have it ready before someone asks.
-    threading.Thread(target=people.groups, daemon=True).start()
+    # These take a while with many tapes, so have them ready before someone asks.
+    for prepare in (library.all, people.groups, looks.themes):
+        threading.Thread(target=prepare, daemon=True).start()
 
     @app.get("/api/library")
     def get_library() -> list[Tape]:

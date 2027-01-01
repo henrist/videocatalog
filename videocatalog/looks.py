@@ -6,12 +6,15 @@ done by the server, with a small version of the same model.
 """
 
 import io
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+
+from .arrays import load_arrays
 
 PICTURE_MODEL = "google/siglip2-so400m-patch14-224"
 WORD_MODEL = "onnx-community/siglip2-so400m-patch14-224-ONNX"
@@ -123,9 +126,17 @@ class WordReader:
         return (vector / np.linalg.norm(vector)).astype(np.float32)
 
 
+_loading = threading.Lock()
+
+
 @lru_cache
-def _word_reader() -> WordReader:
+def _one_word_reader() -> WordReader:
     return WordReader()
+
+
+def _word_reader() -> WordReader:
+    with _loading:
+        return _one_word_reader()
 
 
 @dataclass
@@ -135,13 +146,16 @@ class LookIndex:
     _words: dict[str, np.ndarray] = field(default_factory=dict)
 
     def _load(self) -> dict[str, tuple[int, np.ndarray, np.ndarray]]:
-        for path in sorted(self.data_dir.glob("*/looks.npz")):
-            stamp = path.stat().st_mtime_ns
-            name = path.parent.name
-            if name not in self._tapes or self._tapes[name][0] != stamp:
-                saved = np.load(path)
-                self._tapes[name] = (stamp, saved["times"], saved["vectors"].astype(np.float32))
-        return self._tapes
+        with _loading:
+            stamps = {p: p.stat().st_mtime_ns for p in sorted(self.data_dir.glob("*/looks.npz"))}
+            new = [p for p, s in stamps.items() if self._tapes.get(p.parent.name, (0,))[0] != s]
+            if new:
+                # Another search may still be using the old ones.
+                self._tapes = self._tapes | {
+                    p.parent.name: (stamps[p], saved["times"], saved["vectors"].astype(np.float32))
+                    for p, saved in load_arrays(new)
+                }
+            return self._tapes
 
     def _best(self, vector: np.ndarray, limit: int) -> list[dict]:
         tapes = self._load()
