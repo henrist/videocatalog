@@ -97,3 +97,11 @@ def test_those_on_many_tapes_come_before_those_seen_often_on_one(index):
     saved["best"] = np.arange(len(many)) * 10.0
     np.savez(path, **saved)
     assert summary(index.groups()) == [(None, 5), (None, 4), (None, 9)]
+
+
+def test_those_only_seen_blurry_come_last(index):
+    for path in index.data_dir.glob("*/faces.npz"):
+        saved = dict(np.load(path))
+        saved["quality"][saved["vectors"][:, 0] > 0.5] = 50.0  # the first person, five times
+        np.savez(path, **saved)
+    assert summary(index.groups()) == [(None, 4), (None, 5)]

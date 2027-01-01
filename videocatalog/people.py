@@ -18,6 +18,7 @@ from .arrays import load_arrays
 
 PEOPLE_FILE = "people.json"
 MIN_QUALITY = 20
+CLEAR_QUALITY = 100  # blurry faces of different people may look alike
 SAME_PERSON = 0.5  # as someone who has a name
 SAME_FACE = 0.8  # when the same moment is read again
 SAME_GROUP = 0.42  # as each other, on average
@@ -194,7 +195,8 @@ def _read_faces(data_dir: Path) -> _Faces:
 def sort_faces(faces: _Faces, known: People) -> list[Group]:
     """Everyone with a name, then groups without one.
 
-    Those seen on many tapes come first. Someone seen a lot on one tape is often from television.
+    Those seen clearly on many tapes come first. Someone seen a lot on one tape is often from
+    television.
     """
     count = len(faces.sightings)
     owner = np.full(count, -1)
@@ -217,7 +219,7 @@ def sort_faces(faces: _Faces, known: People) -> list[Group]:
 
     named = [group(np.flatnonzero(owner == n), p.name) for n, p in enumerate(known.people)]
     ignored = set(faces.find(known.ignored))
-    unnamed = []
+    unnamed: list[tuple[int, Group]] = []
     for members in faces.groups:
         found = members[owner[members] == -1]
         if len(found) < MIN_GROUP or ignored & set(members.tolist()):
@@ -227,9 +229,11 @@ def sort_faces(faces: _Faces, known: People) -> list[Group]:
             closest = np.median(alike[:, found], axis=1)
             if closest.max() >= MAYBE_SAME:
                 maybe = known.people[int(closest.argmax())].name
-        unnamed.append(group(found, None, maybe))
-    unnamed.sort(key=lambda g: (len({f.tape for f in g.faces}), len(g.faces)), reverse=True)
-    return named + unnamed[:MAX_UNNAMED]
+        clear = found[faces.quality[found] >= CLEAR_QUALITY]
+        tapes = len({faces.sightings[i].tape for i in clear})
+        unnamed.append((tapes, group(found, None, maybe)))
+    unnamed.sort(key=lambda u: (u[0], len(u[1].faces)), reverse=True)
+    return named + [g for _, g in unnamed[:MAX_UNNAMED]]
 
 
 @dataclass
