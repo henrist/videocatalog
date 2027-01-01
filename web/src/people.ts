@@ -37,22 +37,60 @@ export function usePeople(): Group[] | null {
   return useStore(people)
 }
 
-/** Tell the server who some faces are, are not, or that they do not matter. */
-export async function changePeople(
-  action: "name" | "reject" | "ignore",
-  faces: Sighting[],
-  name = "",
-) {
-  const res = await fetch(`/api/people/${action}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      name,
-      faces: faces.map(({ tape, time, face }) => ({ tape, time, face })),
-    }),
-  }).catch(() => null)
-  if (res?.ok) people.set(await res.json())
-  else notify("Could not save. Check the connection and try again.")
+export interface Change {
+  action: "name" | "reject" | "ignore"
+  faces: Sighting[]
+  name?: string
+}
+
+/** What the server answers, or null after telling why it did not work. */
+async function post(path: string, body: unknown) {
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+    if (res.status === 409) {
+      notify((await res.json()).detail)
+      people.set(await (await fetch("/api/people")).json())
+      return null
+    }
+    if (!res.ok) throw new Error()
+    return await res.json()
+  } catch {
+    notify("Could not save. Check the connection and try again.")
+    return null
+  }
+}
+
+let unsaved = 0
+addEventListener("beforeunload", (e) => unsaved && e.preventDefault())
+let last: Promise<unknown> = Promise.resolve()
+/** One at a time, so that quick answers are saved in order. */
+function inOrder(path: string, body: unknown) {
+  unsaved++
+  const sent = last.then(() => post(path, body)).finally(() => unsaved--)
+  last = sent
+  return sent
+}
+
+/** Save all that one answer says about some faces. Gives what undoPeople needs, if it was saved. */
+export async function changePeople(...changes: Change[]): Promise<string | null> {
+  const body = changes.map(({ faces, ...change }) => ({
+    ...change,
+    faces: faces.map(({ tape, time, face }) => ({ tape, time, face })),
+  }))
+  const answer: { groups: Group[]; id: string } | null = await inOrder("/api/people", body)
+  if (answer) people.set(answer.groups)
+  return answer?.id ?? null
+}
+
+/** Take back an answer, if nothing was saved after it. */
+export async function undoPeople(answer: string): Promise<boolean> {
+  const groups: Group[] | null = await inOrder(`/api/people/undo/${answer}`, {})
+  if (groups) people.set(groups)
+  return !!groups
 }
 
 export const faceUrl = (s: Sighting) => `/media/faces/${s.tape}/${s.face}.webp?t=${s.time}`

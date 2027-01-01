@@ -7,12 +7,13 @@ follows from how alike the faces are, so new tapes find the people that are alre
 import base64
 import os
 import threading
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal, Self
+from uuid import uuid4
 
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .arrays import load_arrays
 
@@ -67,6 +68,30 @@ class Group(BaseModel):
     name: str | None
     maybe: str | None = None  # the named person they look most like
     faces: list[Sighting]  # the best pictures first
+
+
+class Change(BaseModel):
+    """Who some faces are, or are not, or that nobody should ask about them again."""
+
+    action: Literal["name", "reject", "ignore"]
+    name: str = Field(default="", max_length=80)
+    faces: list[FaceRef] = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def has_name(self) -> Self:
+        self.name = self.name.strip()
+        if self.action != "ignore" and not self.name:
+            raise ValueError("A name is needed")
+        return self
+
+
+class Answer(BaseModel):
+    groups: list[Group]
+    id: str  # to undo this
+
+
+class OutdatedError(Exception):
+    """What the app showed has changed since."""
 
 
 def group_faces(vectors: np.ndarray, quality: np.ndarray, least: float) -> list[np.ndarray]:
@@ -144,27 +169,24 @@ class _Faces:
     quality: np.ndarray
     vectors: np.ndarray
     groups: list[np.ndarray]  # of faces clear enough to tell who it is
+    by_tape: dict[str, tuple[int, np.ndarray]]  # the first number, and the times, on each tape
 
     def find(self, saved: list[SavedFace]) -> list[int]:
         """The numbers of remembered faces, for those that are still there."""
         found = []
         for face in saved:
-            near = [
-                i
-                for i, s in enumerate(self.sightings)
-                if s.tape == face.tape and abs(s.time - face.time) <= 1
-            ]
-            if near:
+            first, times = self.by_tape.get(face.tape, (0, np.zeros(0)))
+            near = first + np.flatnonzero(np.abs(times - face.time) <= 1)
+            if len(near):
                 look = np.frombuffer(base64.b64decode(face.look), np.float16).astype(np.float32)
-                best = max(near, key=lambda i: float(self.vectors[i] @ look))
-                if self.vectors[best] @ look >= SAME_FACE:
-                    found.append(best)
+                alike = self.vectors[near] @ look
+                if alike.max() >= SAME_FACE:
+                    found.append(int(near[alike.argmax()]))
         return found
 
     def remember(self, refs: list[FaceRef]) -> list[SavedFace]:
-        """Faces that were read anew since the app showed them are left out."""
         wanted = {(r.tape, r.face, round(r.time, 1)) for r in refs}
-        return [
+        found = [
             SavedFace(
                 tape=s.tape,
                 time=s.time,
@@ -173,23 +195,28 @@ class _Faces:
             for s, v in zip(self.sightings, self.vectors, strict=True)
             if (s.tape, s.face, round(s.time, 1)) in wanted
         ]
+        if len(found) < len(wanted):
+            raise OutdatedError
+        return found
 
 
 def _read_faces(data_dir: Path) -> _Faces:
     sightings: list[Sighting] = []
     quality, vectors = [np.zeros(0, np.float32)], [np.zeros((0, 512), np.float32)]
+    by_tape = {}
     for path, saved in load_arrays(sorted(data_dir.glob("*/faces.npz"))):
         with saved:
             places = zip(saved["spans"].tolist(), saved["best"].tolist(), strict=True)
             quality.append(saved["quality"])
             vectors.append(saved["vectors"].astype(np.float32))
+            by_tape[path.parent.name] = (len(sightings), saved["best"])
         for i, ((start, end), time) in enumerate(places):
             tape = path.parent.name
             sightings.append(Sighting(tape=tape, start=start, end=end, time=time, face=i))
     all_quality, all_vectors = np.concatenate(quality), np.concatenate(vectors)
     clear = np.flatnonzero(all_quality >= MIN_QUALITY)
     groups = group_faces(all_vectors[clear], all_quality[clear], SAME_GROUP)
-    return _Faces(sightings, all_quality, all_vectors, [clear[g] for g in groups])
+    return _Faces(sightings, all_quality, all_vectors, [clear[g] for g in groups], by_tape)
 
 
 def sort_faces(faces: _Faces, known: People) -> list[Group]:
@@ -202,12 +229,13 @@ def sort_faces(faces: _Faces, known: People) -> list[Group]:
     owner = np.full(count, -1)
     alike = np.full((len(known.people), count), -1, np.float32)
     given = [faces.find(p.faces) for p in known.people]
-    for n, (person, own) in enumerate(zip(known.people, given, strict=True)):
+    refused = [set(faces.find(p.not_faces)) for p in known.people]
+    for n, own in enumerate(given):
         if own:
             # One face alone may look like a sibling, so ask for a few that agree.
             every = np.sort(faces.vectors[own] @ faces.vectors.T, axis=0)
             alike[n] = every[-3:].mean(0)
-        alike[n, faces.find(person.not_faces)] = -1
+        alike[n, list(refused[n])] = -1
     if len(alike) and count:
         owner = np.where(alike.max(0) >= SAME_PERSON, alike.argmax(0), -1)
     for n, own in enumerate(given):
@@ -227,6 +255,8 @@ def sort_faces(faces: _Faces, known: People) -> list[Group]:
         maybe = None
         if len(alike):
             closest = np.median(alike[:, found], axis=1)
+            # Do not ask again when the answer was no for some of them.
+            closest[[bool(no & set(found.tolist())) for no in refused]] = -1
             if closest.max() >= MAYBE_SAME:
                 maybe = known.people[int(closest.argmax())].name
         clear = found[faces.quality[found] >= CLEAR_QUALITY]
@@ -242,6 +272,7 @@ class PeopleIndex:
     _stamp: tuple = ()
     _faces: _Faces | None = None
     _groups: list[Group] | None = None
+    _last: tuple[str, str, str] | None = None  # the last answer, and people.json before and after
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     @property
@@ -270,18 +301,39 @@ class PeopleIndex:
             self._groups = sort_faces(faces, self._read())
         return self._groups
 
-    def _change(
-        self, refs: list[FaceRef], change: Callable[[People, list[SavedFace]], None]
-    ) -> list[Group]:
+    def apply(self, changes: list[Change]) -> Answer:
+        """Save all that one answer says, or nothing."""
         with self._lock:
-            faces = self._load()
-            people = self._read()
-            change(people, faces.remember(refs))
-            tmp = self._path.with_suffix(".tmp")
-            tmp.write_text(people.model_dump_json(indent=2))
-            os.replace(tmp, self._path)
-            self._groups = None
+            known = self._read()
+            for change in changes:
+                faces = self._load().remember(change.faces)
+                if change.action == "name":
+                    self._name(known, change.name, faces)
+                elif change.action == "reject":
+                    self._reject(known, change.name, faces)
+                else:
+                    known.ignored += faces
+            before = self._path.read_text() if self._path.exists() else People().model_dump_json()
+            after = known.model_dump_json(indent=2)
+            self._write(after)
+            self._last = (uuid4().hex, before, after)
+            return Answer(groups=self._sorted(), id=self._last[0])
+
+    def undo(self, answer: str) -> list[Group]:
+        """Take back the last answer, if it is this one."""
+        with self._lock:
+            last, before, after = self._last or (None, "", "")
+            if last != answer or self._path.read_text() != after:
+                raise OutdatedError
+            self._write(before)
+            self._last = None
             return self._sorted()
+
+    def _write(self, text: str) -> None:
+        tmp = self._path.with_suffix(".tmp")
+        tmp.write_text(text)
+        os.replace(tmp, self._path)
+        self._groups = None
 
     def _without(self, saved: list[SavedFace], gone: list[SavedFace]) -> list[SavedFace]:
         """Compared by who they are now, since a face read anew is not saved exactly alike."""
@@ -289,33 +341,21 @@ class PeopleIndex:
         numbers = set(faces.find(gone))
         return [f for f in saved if not numbers & set(faces.find([f]))]
 
-    def name(self, name: str, refs: list[FaceRef]) -> list[Group]:
-        """Say that these faces are this person, whoever they were before."""
+    def _name(self, known: People, name: str, faces: list[SavedFace]) -> None:
+        """These faces are this person, whoever they were before."""
+        for person in known.people:
+            person.faces = self._without(person.faces, faces)
+        person = next((p for p in known.people if p.name == name), None)
+        if not person:
+            person = Person(name=name)
+            known.people.append(person)
+        person.faces += faces
+        person.not_faces = self._without(person.not_faces, faces)
+        known.people = [p for p in known.people if p.faces or p.not_faces]
 
-        def change(known: People, faces: list[SavedFace]) -> None:
-            for person in known.people:
+    def _reject(self, known: People, name: str, faces: list[SavedFace]) -> None:
+        """These faces are not this person."""
+        for person in known.people:
+            if person.name == name:
                 person.faces = self._without(person.faces, faces)
-            person = next((p for p in known.people if p.name == name), None)
-            if not person:
-                person = Person(name=name)
-                known.people.append(person)
-            person.faces += faces
-            person.not_faces = self._without(person.not_faces, faces)
-            known.people = [p for p in known.people if p.faces or p.not_faces]
-
-        return self._change(refs, change)
-
-    def reject(self, name: str, refs: list[FaceRef]) -> list[Group]:
-        """Say that these faces are not this person."""
-
-        def change(known: People, faces: list[SavedFace]) -> None:
-            for person in known.people:
-                if person.name == name:
-                    person.faces = self._without(person.faces, faces)
-                    person.not_faces += [f for f in faces if f not in person.not_faces]
-
-        return self._change(refs, change)
-
-    def ignore(self, refs: list[FaceRef]) -> list[Group]:
-        """Never ask who these are again."""
-        return self._change(refs, lambda known, faces: known.ignored.extend(faces))
+                person.not_faces += [f for f in faces if f not in person.not_faces]

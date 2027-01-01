@@ -1,4 +1,4 @@
-import { type FormEvent, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { yearOf } from "../dates"
 import { toScenes } from "../looks"
 import {
@@ -6,14 +6,17 @@ import {
   faceUrl,
   type Group,
   type Sighting,
+  undoPeople,
   useNamed,
   usePeople,
   usePerson,
 } from "../people"
-import { navigate, play, useLibrary } from "../store"
+import { navigate, notify, play, useLibrary } from "../store"
 import { Button, go, PlayButtons, Scenes } from "../ui"
 
-const Face = ({ face }: { face: Sighting }) => <img loading="lazy" alt="" src={faceUrl(face)} />
+export const Face = ({ face }: { face: Sighting }) => (
+  <img loading="lazy" alt="" src={faceUrl(face)} />
+)
 
 /** Named people, each opening their page. */
 export function Persons({ groups }: { groups: Group[] }) {
@@ -77,99 +80,35 @@ export function People() {
       <Persons groups={named} />
       {unnamed.length > 0 && (
         <section className="block">
-          <h2>Who is this?</h2>
-          <p>Name someone once, and they are found on all tapes.</p>
+          <div className="title-row">
+            <div>
+              <h2>Who are they?</h2>
+              <p>Name someone once, and they are found on all tapes.</p>
+            </div>
+            <Button primary icon="people" onClick={() => navigate("/ask")}>
+              Name them one by one
+            </Button>
+          </div>
           <div className="unnamed">
-            {unnamed.map((g) => (
-              <Unnamed key={`${g.faces[0]?.tape}/${g.faces[0]?.face}`} group={g} />
-            ))}
+            {unnamed.map((g) => {
+              const first = g.faces[0] as Sighting
+              return (
+                <a
+                  key={`${first.tape}/${first.face}`}
+                  href={`/ask?first=${first.tape}/${first.face}`}
+                  onClick={go}
+                >
+                  {g.faces.slice(0, 4).map((f) => (
+                    <Face key={`${f.tape}/${f.face}`} face={f} />
+                  ))}
+                  <small>{g.maybe ? `${g.maybe}?` : `Seen ${g.faces.length} times`}</small>
+                </a>
+              )
+            })}
           </div>
         </section>
       )}
     </div>
-  )
-}
-
-function Unnamed({ group }: { group: Group }) {
-  const lib = useLibrary()
-  const groups = usePeople()
-  const [name, setName] = useState("")
-  const [saving, setSaving] = useState(false)
-  const [others, setOthers] = useState<Sighting[]>([])
-  // The best faces are enough to recognize the rest by.
-  const shown = group.faces.slice(0, 8)
-  const known = useMemo(
-    () => new Set([...(groups ?? []).flatMap((g) => g.name ?? []), ...lib.tags.keys()]),
-    [groups, lib],
-  )
-  const save = async (as: string) => {
-    if (!as.trim()) return
-    setSaving(true)
-    // With someone else among them, only trust the faces that were looked at.
-    const same = others.length ? shown.filter((f) => !others.includes(f)) : group.faces.slice(0, 40)
-    await changePeople("name", same, as.trim())
-    if (others.length) await changePeople("reject", others, as.trim())
-    setOthers([])
-    setSaving(false)
-  }
-  const watch = () => {
-    const scenes = toScenes(lib, group.faces)
-    play(
-      scenes.map((s) => s.clip),
-      0,
-      "Who is this?",
-      scenes[0]?.time,
-    )
-  }
-  return (
-    <form
-      className="who"
-      aria-busy={saving}
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault()
-        save(name)
-      }}
-    >
-      <FaceGrid faces={shown} wrong={others} onChange={setOthers} />
-      {group.maybe && (
-        <Button primary icon="check" onClick={() => save(group.maybe ?? "")}>
-          It is {group.maybe}
-        </Button>
-      )}
-      <div className="pair">
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          list="known-people"
-          placeholder={group.maybe ? "Someone else" : "Name"}
-          aria-label="Name"
-        />
-        <Button type="submit" disabled={!name.trim() || saving}>
-          Save
-        </Button>
-        <Button
-          icon="close"
-          aria-label="Do not ask about this person"
-          title="Do not ask about this person"
-          onClick={() => changePeople("ignore", group.faces.slice(0, 1))}
-        />
-      </div>
-      <datalist id="known-people">
-        {[...known].map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
-      <div className="tools-row">
-        <small>
-          {others.length
-            ? "The dimmed ones are left out"
-            : `Seen ${group.faces.length} times. Tap those that are someone else.`}
-        </small>
-        <Button icon="play" onClick={watch}>
-          Watch
-        </Button>
-      </div>
-    </form>
   )
 }
 
@@ -178,6 +117,7 @@ export function PersonPage({ name }: { name: string }) {
   const loaded = usePeople()
   const { faces, scenes } = usePerson(name)
   const [wrong, setWrong] = useState<Sighting[]>([])
+  const [saving, setSaving] = useState(false)
   const clips = scenes.map((s) => s.clip)
 
   // Faces come with the best first, so the first of every year is that year's best.
@@ -232,8 +172,13 @@ export function PersonPage({ name }: { name: string }) {
               {wrong.length ? (
                 <Button
                   primary
+                  disabled={saving}
                   onClick={async () => {
-                    await changePeople("reject", wrong, name)
+                    setSaving(true)
+                    const saved = await changePeople({ action: "reject", faces: wrong, name })
+                    setSaving(false)
+                    if (!saved) return
+                    notify(`Not ${name}`, () => undoPeople(saved))
                     setWrong([])
                     if (wrong.length === faces.length) navigate("/people")
                   }}

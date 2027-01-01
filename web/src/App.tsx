@@ -12,6 +12,7 @@ import {
 } from "./store"
 import type { Tape } from "./types"
 import { Button, go } from "./ui"
+import { Ask } from "./views/Ask"
 import { DetailsSheet } from "./views/DetailsSheet"
 import { Events, Home } from "./views/Home"
 import { People, PersonPage } from "./views/People"
@@ -81,6 +82,7 @@ export function App() {
     if (page === "tape") return <TapePage key={rest[0]} id={rest[0] ?? ""} onEdit={setEditing} />
     if (page === "day") return <DayPage day={rest[0] ?? ""} />
     if (page === "people") return <People />
+    if (page === "ask") return <Ask start={new URLSearchParams(query).get("first")} />
     if (page === "person") return <PersonPage key={rest[0]} name={rest[0] ?? ""} />
     if (page === "events") return <Events />
     if (page === "event") return <EventPage id={rest.join("/")} onEdit={setEditing} />
@@ -91,7 +93,7 @@ export function App() {
       return <Search key={query?.replace(/&?q=[^&]*/, "")} params={new URLSearchParams(query)} />
     return <Home />
   }
-  const active = `/${page === "tape" ? "tapes" : page === "day" ? "years" : page === "person" ? "people" : page === "events" || page === "event" ? "" : page}`
+  const active = `/${page === "tape" ? "tapes" : page === "day" ? "years" : page === "person" || page === "ask" ? "people" : page === "events" || page === "event" ? "" : page}`
 
   return (
     <>

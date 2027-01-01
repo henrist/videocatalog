@@ -485,29 +485,132 @@ nav.main [aria-current] .icon {
 }
 .unnamed {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-  gap: 28px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 20px 14px;
 }
-.who {
+.unnamed a {
   display: grid;
-  gap: 10px;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
   align-content: start;
-  justify-items: start;
 }
-.who[aria-busy="true"] {
-  opacity: 0.5;
+.unnamed img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
 }
-.who .pair {
+.unnamed a:hover img {
+  filter: brightness(1.15);
+}
+.unnamed small {
+  grid-column: 1 / -1;
+  color: var(--soft);
+}
+
+/* One question at a time */
+.ask {
+  max-width: 1100px;
+  margin: auto;
+  padding: 16px var(--gutter) 40px;
+}
+.ask header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 16px;
+  color: var(--soft);
+}
+.asked {
+  display: grid;
+  gap: 20px;
+  place-items: center;
+  padding-block: 20vh;
+  text-align: center;
+}
+.question {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 40px;
+  align-items: start;
+}
+.question p,
+.question small {
+  color: var(--soft);
+}
+.seen {
+  display: grid;
+  gap: 8px;
+}
+.seen .allfaces {
+  grid-template-columns: repeat(4, 1fr);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.seen button {
+  position: relative;
+}
+.seen button small {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 12px 6px 3px;
+  text-align: right;
+  font-size: 13px;
+  line-height: 1;
+  color: #fff;
+  background: linear-gradient(#0000, #0009);
+}
+.answer,
+.answer form {
+  display: grid;
+  gap: 14px;
+}
+.answer h2 {
+  margin-top: 12px;
+}
+.answer .pair,
+.rest {
   display: flex;
   gap: 8px;
-  width: 100%;
 }
-.who .pair input {
+.answer input {
   flex: 1;
+  min-height: 48px;
+  padding: 10px 14px;
   background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 18px;
 }
-.who small {
-  color: var(--soft);
+.yesno {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.yesno > * {
+  min-height: 60px;
+  justify-content: center;
+  font-size: 19px;
+}
+.where {
+  align-items: start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+}
+.where button {
+  text-align: left;
+}
+.where .frames {
+  border-radius: 6px;
+  overflow: hidden;
+}
+@media (max-width: 760px) {
+  .question {
+    grid-template-columns: 1fr;
+  }
+  .seen .allfaces {
+    grid-template-columns: repeat(6, 1fr);
+  }
 }
 .allfaces img {
   display: block;
@@ -518,19 +621,6 @@ nav.main [aria-current] .icon {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   gap: 4px;
-}
-.who .allfaces {
-  grid-template-columns: repeat(4, 1fr);
-  width: 100%;
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-.tools-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
 }
 .allfaces [aria-pressed="true"] {
   outline: 3px solid var(--red);
@@ -1196,7 +1286,6 @@ textarea::placeholder {
   font-size: 15px;
 }
 .sheet :is(input:not([type="checkbox"]), textarea, select),
-.who input,
 .tagfield {
   width: 100%;
   min-height: 46px;

@@ -5,7 +5,6 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
@@ -17,7 +16,7 @@ from .clipfiles import CLIPS_DIR, make_clip
 from .edits import Edits, StaleEditsError, save_edits
 from .loginproxy import LoginProxy
 from .looks import LookIndex
-from .people import FaceRef, Group, PeopleIndex
+from .people import Answer, Change, Group, OutdatedError, PeopleIndex
 from .pictures import read_picture, read_zipped
 from .search import TranscriptIndex
 
@@ -81,11 +80,6 @@ class Library:
             return [tape for tape in pool.map(read, names) if tape]
 
 
-class FacesRequest(BaseModel):
-    name: str = Field(default="", max_length=80)
-    faces: list[FaceRef] = Field(min_length=1, max_length=500)
-
-
 class ExportRequest(BaseModel):
     tape: str
     parts: list[tuple[float, float]] = Field(min_length=1, max_length=50)
@@ -144,16 +138,19 @@ def create_app(config: Config) -> FastAPI:
     def get_people() -> list[Group]:
         return people.groups()
 
-    @app.post("/api/people/{action}")
-    def change_people(
-        action: Literal["name", "reject", "ignore"], req: FacesRequest
-    ) -> list[Group]:
-        if action == "ignore":
-            return people.ignore(req.faces)
-        if not req.name.strip():
-            raise HTTPException(400, "A name is needed")
-        change = people.name if action == "name" else people.reject
-        return change(req.name.strip(), req.faces)
+    @app.post("/api/people")
+    def change_people(changes: list[Change]) -> Answer:
+        try:
+            return people.apply(changes)
+        except OutdatedError:
+            raise HTTPException(409, "These faces were found anew. Please answer again.") from None
+
+    @app.post("/api/people/undo/{answer}")
+    def undo_people(answer: str) -> list[Group]:
+        try:
+            return people.undo(answer)
+        except OutdatedError:
+            raise HTTPException(409, "Something else was saved after this.") from None
 
     @app.post("/api/export")
     def export(req: ExportRequest) -> Response:
