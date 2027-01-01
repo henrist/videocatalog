@@ -24,13 +24,16 @@ function clipWhen(tape: Tape, moments: Moment[], start: number, end: number): Wh
   if (dated?.date) return when(dated.date, dated.approx)
   const filmed = tape.recordings.find((r) => r.start <= start + 1 && start < r.end)
   if (filmed) return when(filmed.filmed.slice(0, 10))
-  // Whoever films says the date when a new day begins, so it holds until the next one.
-  const said = tape.spoken.findLast((d) => d.time < end)
-  if (said) return when(said.date, said.time < start)
   const { date, approx } = tape.edits.tape
+  const exact = date?.length === 10 && !approx
+  // The date is shown or said when a new day begins, so it holds until the next one.
+  const known = tape.dates.findLast((d) => d.time < end)
+  if (known && !exact) return when(known.date, known.time < start)
   if (date) return when(date, approx)
   const { date_from, date_to } = tape.info
-  return date_from ? between(date_from, date_to, start / tape.duration) : null
+  if (date_from) return between(date_from, date_to, start / tape.duration)
+  const first = tape.dates[0]
+  return first ? between(first.date, null, 0) : null
 }
 
 export function tapeClips(tape: Tape): Clip[] {

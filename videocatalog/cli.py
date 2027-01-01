@@ -409,6 +409,20 @@ def cmd_look(args):
         print(f"{name}: {count} pictures", flush=True)
 
 
+def cmd_stamps(args):
+    """Read dates that the camera wrote into the picture."""
+    from .stamps import find_stamps
+
+    todo = find_tapes(args, "stamps.json")
+    data_dir = args.data_dir or args.output_dir
+    for i, (name, path) in enumerate(todo.items(), 1):
+        if not (data_dir / name / "pictures.zip").exists():
+            print(f"[{i}/{len(todo)}] {name}: run analyze first", flush=True)
+            continue
+        found = find_stamps(path, data_dir / name)
+        print(f"[{i}/{len(todo)}] {name}: seen {found} times", flush=True)
+
+
 def cmd_faces(args):
     """Find faces on whole tapes, so that people can be named in the app."""
     from .faces import FaceReader, find_faces
@@ -625,6 +639,7 @@ def main():
         ("analyze", cmd_analyze, "Find cuts and save pictures for whole tapes"),
         ("transcribe", cmd_transcribe, "Write down what is said on whole tapes"),
         ("look", cmd_look, "Make the pictures of whole tapes searchable"),
+        ("stamps", cmd_stamps, "Read dates that the camera wrote into the picture (macOS)"),
         ("clips", cmd_clips, "Make files for clips that have none, to send to others"),
         ("faces", cmd_faces, "Find faces on whole tapes, for naming people"),
     ):

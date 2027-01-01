@@ -48,7 +48,7 @@ export interface Tape {
   pictures: boolean
   transcript: boolean
   clips: ClipData[]
-  spoken: { time: number; date: string }[]
+  dates: { time: number; date: string }[]
   recordings: { start: number; end: number; filmed: string }[]
   edits: Edits
 }

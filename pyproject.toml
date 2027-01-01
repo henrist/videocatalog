@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 ai = [
+    "pyobjc-framework-vision>=11 ; sys_platform == 'darwin'",
     "qwen-asr>=0.0.6",
     "silero-vad>=6.0",
     "torchvision>=0.20",

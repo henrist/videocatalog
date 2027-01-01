@@ -113,6 +113,11 @@ Speech is Norwegian: it uses [Nordlyd](https://huggingface.co/NbAiLab/nordlyd-as
 
 Use it after `analyze`. The words you search for are read by the server, which downloads a 0.8 GB model the first time.
 
+**`stamps [TAPES...] --tapes-dir DIR`** - Read dates that the camera wrote into the picture
+- `--output-dir`, `--data-dir`, `--force` - as for `transcribe`
+
+Use it after `analyze`. Needs a Mac and `uv sync --extra ai`, since it uses the text reader in macOS.
+
 **`faces [TAPES...] --tapes-dir DIR`** - Find faces, so that you can name people in the app
 - `--output-dir`, `--data-dir`, `--force` - as for `transcribe`
 
@@ -138,6 +143,7 @@ Each tape has a directory in the data directory:
 - `edits.json` - names, tags, dates and corrected cuts. Everything is tied to time on the tape, so it survives new cuts. Earlier versions are kept in `history/`
 - `info.json` - optional: `label`, `format`, `date_from`, `date_to`, `duration`
 - `clock.json` - optional: when each stretch was filmed, from the camera's clock. Make it from a DV file with `python3 videocatalog/dvclock.py tape.avi clock.json`
+- `stamps.json` - optional: dates seen in the picture, with times
 - `transcript.json` - optional: what is said, with times
 - `looks.npz` - optional: what the pictures show, for search
 - `clips/` - files for clips that `process` did not make

@@ -10,6 +10,7 @@ from .clipfiles import CLIPS_DIR, clip_name
 from .edits import Edits, load_edits
 from .models import SplitsFile
 from .spoken import spoken_dates
+from .stamps import believable
 
 SAME_CUT_SECS = 0.5
 MIN_CLIP_SECS = 0.04
@@ -42,7 +43,9 @@ class Clip(BaseModel):
     lovely: float | None = None  # how good that picture is
 
 
-class SpokenDate(BaseModel):
+class KnownDate(BaseModel):
+    """A date seen in the picture or said while filming, and where on the tape."""
+
     time: float
     date: str
 
@@ -57,7 +60,7 @@ class Tape(BaseModel):
     transcript: bool = False
     clips: list[Clip]
     recordings: list[Recording] = Field(default_factory=list)
-    spoken: list[SpokenDate] = Field(default_factory=list)  # dates people say while filming
+    dates: list[KnownDate] = Field(default_factory=list)
     edits: Edits
 
 
@@ -147,6 +150,18 @@ def known_years(info: TapeInfo, edits: Edits) -> set[int]:
     return set(range(min(years), max(years) + 1)) if years else set()
 
 
+def merge_dates(seen: list[dict], said: list[dict]) -> list[dict]:
+    """What is seen is read more surely, so what is said must fit in between."""
+
+    def fits(d: dict) -> bool:
+        before = next((s["date"] for s in reversed(seen) if s["time"] <= d["time"]), "0")
+        after = next((s["date"] for s in seen if s["time"] > d["time"]), "9999")
+        # After a jump back to a copy of an older tape, anything fits.
+        return before > after or before <= d["date"] <= after
+
+    return sorted([*seen, *(d for d in said if fits(d))], key=lambda d: d["time"])
+
+
 def load_tape(tape_dir: Path) -> Tape | None:
     splits_path = tape_dir / "splits.json"
     splits = SplitsFile.load(splits_path) if splits_path.exists() else None
@@ -171,7 +186,10 @@ def load_tape(tape_dir: Path) -> Tape | None:
     lines = transcript["segments"] if transcript else []
     if analysis:
         mark_blank(clips, analysis["blank"], lines)
-    spoken = [SpokenDate(**d) for d in spoken_dates(lines, known_years(info, edits))]
+    years = known_years(info, edits)
+    stamps = believable(_load_json(tape_dir / "stamps.json", []), years)
+    years |= {int(s["date"][:4]) for s in stamps}
+    dates = merge_dates(stamps, spoken_dates(lines, years))
     return Tape(
         id=tape_dir.name,
         info=info,
@@ -181,7 +199,7 @@ def load_tape(tape_dir: Path) -> Tape | None:
         transcript=transcript is not None,
         clips=clips,
         recordings=recordings,
-        spoken=spoken,
+        dates=[KnownDate(**d) for d in dates],
         edits=edits,
     )
 

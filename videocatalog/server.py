@@ -53,7 +53,7 @@ class Library:
         tape_dir = self.config.data_dir / tape_id
         if tape_dir.parent != self.config.data_dir or not tape_dir.is_dir():
             raise HTTPException(404, "Unknown tape")
-        names = ("splits", "cuts", "clock", "edits", "info", "transcript")
+        names = ("splits", "cuts", "clock", "stamps", "edits", "info", "transcript")
         files = [tape_dir / f"{n}.json" for n in names]
         files += [tape_dir / "looks.npz", tape_dir / "pictures.zip", tape_dir / CLIPS_DIR]
         stamp = tuple(f.stat().st_mtime_ns if f.exists() else 0 for f in files)
@@ -93,7 +93,7 @@ class ExportRequest(BaseModel):
 
 def create_app(config: Config) -> FastAPI:
     app = FastAPI(title="Video Catalog")
-    app.add_middleware(GZipMiddleware, minimum_size=2000)  # ty: ignore[invalid-argument-type]
+    app.add_middleware(GZipMiddleware, minimum_size=2000)
     library = Library(config)
     transcripts = TranscriptIndex(config.data_dir)
     looks = LookIndex(config.data_dir)

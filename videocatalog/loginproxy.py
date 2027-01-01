@@ -22,8 +22,8 @@ class LoginProxy:
     def protect(self, app: FastAPI) -> None:
         # Without this, a web page could point its own name at this machine and read everything.
         hosts = ["localhost", "127.0.0.1", self.hostname]
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)  # ty: ignore[invalid-argument-type]
-        app.add_middleware(_OnlyKnown, proxy=self)  # ty: ignore[invalid-argument-type]
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
+        app.add_middleware(_OnlyKnown, proxy=self)
 
 
 class _OnlyKnown:
