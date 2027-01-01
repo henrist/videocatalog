@@ -24,6 +24,19 @@ def has_sound(video: Path) -> bool:
     return bool(found.stdout.strip())
 
 
+def cut(video: Path, out: Path, parts: list[tuple[float, float]]) -> None:
+    cmd = ["ffmpeg", "-v", "error", "-y"]
+    for start, end in parts:
+        cmd += ["-ss", str(start), "-t", str(end - start), "-i", str(video)]
+    if len(parts) > 1:
+        sound = has_sound(video)
+        streams = "".join(f"[{i}:v:0]" + (f"[{i}:a:0]" if sound else "") for i in range(len(parts)))
+        cmd += ["-filter_complex", f"{streams}concat=n={len(parts)}:v=1:a={int(sound)}"]
+    cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "21", "-pix_fmt", "yuv420p"]
+    cmd += ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
+    subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
+
+
 def make_clip(video: Path, tape_dir: Path, parts: list[tuple[float, float]]) -> Path:
     """The file for one or more stretches of a tape, in the clips directory of the tape."""
     name = clip_name(tape_dir.name, parts[0][0], parts[-1][1])
@@ -36,17 +49,6 @@ def make_clip(video: Path, tape_dir: Path, parts: list[tuple[float, float]]) -> 
     target.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=tape_dir) as tmp:
         out = Path(tmp) / "clip.mp4"
-        cmd = ["ffmpeg", "-v", "error"]
-        for start, end in parts:
-            cmd += ["-ss", str(start), "-t", str(end - start), "-i", str(video)]
-        if len(parts) > 1:
-            sound = has_sound(video)
-            streams = "".join(
-                f"[{i}:v:0]" + (f"[{i}:a:0]" if sound else "") for i in range(len(parts))
-            )
-            cmd += ["-filter_complex", f"{streams}concat=n={len(parts)}:v=1:a={int(sound)}"]
-        cmd += ["-c:v", "libx264", "-preset", "fast", "-crf", "21", "-pix_fmt", "yuv420p"]
-        cmd += ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)]
-        subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
+        cut(video, out, parts)
         out.replace(target)
     return target

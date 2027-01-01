@@ -1,5 +1,6 @@
 """The catalog's HTTP API, plus the web app and media files."""
 
+import shutil
 import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -12,8 +13,9 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from .catalog import Tape, load_tape
-from .clipfiles import CLIPS_DIR, make_clip
+from .clipfiles import CLIPS_DIR, cut, make_clip
 from .edits import Edits, StaleEditsError, save_edits
+from .folders import FolderFile, Folders, Progress
 from .loginproxy import LoginProxy
 from .looks import LookIndex
 from .people import Answer, Change, Group, OutdatedError, PeopleIndex
@@ -30,6 +32,7 @@ class Config:
     output_dir: Path  # clips and thumbnails, only read
     data_dir: Path  # edits and everything derived
     tapes_dir: Path | None = None  # one MP4 per tape
+    folders_dir: Path | None = None  # where to keep clips as files in folders
 
 
 @dataclass
@@ -78,6 +81,19 @@ class Library:
             _ = self.videos  # found once here, and not by each reader
             names = sorted(d.name for d in self.config.data_dir.iterdir() if d.is_dir())
             return [tape for tape in pool.map(read, names) if tape]
+
+    def write_clip(self, clip: FolderFile, out: Path) -> None:
+        """Copy the ready-made file, or cut it from the tape."""
+        fits = (
+            c.file for c in self.get(clip.tape).clips if (c.start, c.end) == (clip.start, clip.end)
+        )
+        if name := next(fits, None):
+            made = self.config.data_dir / clip.tape / CLIPS_DIR / name
+            ready = made if made.is_file() else self.config.output_dir / clip.tape / name
+            if ready.is_file():
+                shutil.copyfile(ready, out)
+                return
+        cut(self.videos[clip.tape], out, [(clip.start, clip.end)])
 
 
 class ExportRequest(BaseModel):
@@ -165,6 +181,24 @@ def create_app(config: Config) -> FastAPI:
         except subprocess.CalledProcessError:
             raise HTTPException(500, "Export failed") from None
         return FileResponse(path, media_type="video/mp4", filename=path.name)
+
+    folders = Folders(config.folders_dir, library.write_clip) if config.folders_dir else None
+
+    @app.get("/api/folders")
+    def folder_progress() -> Progress | None:
+        return folders.progress if folders else None
+
+    @app.post("/api/folders")
+    def fill_folders(files: list[FolderFile]) -> Progress:
+        if not folders or not folders.root.is_dir():
+            raise HTTPException(400, "The place for the folders was not found")
+        folders.start(files)
+        return folders.progress
+
+    @app.delete("/api/folders")
+    def stop_folders() -> None:
+        if folders:
+            folders.stop()
 
     def media(root: Path, name: str) -> FileResponse:
         path = (root / name).resolve()

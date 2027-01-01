@@ -1,11 +1,42 @@
 import { useEffect, useMemo, useState } from "react"
 import { formatDate, formatDay, formatHours, formatLength } from "../dates"
+import { folderFiles, useFolders } from "../folders"
 import { Icon } from "../icons"
 import { best, tapeEvents, tapeNumber, tapeTitle, totalLength } from "../model"
 import { editRange, play, type Range, useLibrary } from "../store"
 import type { Clip, Event, Tape } from "../types"
 import { Button, ClipCard, Frames, go, PlayButtons } from "../ui"
 import { TapeStrip } from "./TapeStrip"
+
+/** Only there when the server has a place for the files. */
+function FilesInFolders() {
+  const lib = useLibrary()
+  const { progress, start, stop } = useFolders()
+  const files = useMemo(() => folderFiles(lib), [lib])
+  if (!progress) return null
+  const { running, done, total, failed } = progress
+  return (
+    <section className="block">
+      <h2>Files in folders</h2>
+      <p>
+        {running
+          ? `${done} of ${total || files.length} clips are in place. You can leave this page.`
+          : `Save all ${files.length} clips as files, with a folder for every year and event. Do it again after changes, and only what changed is moved or made.`}
+      </p>
+      {failed > 0 && <p>{failed} could not be made. Save again to retry them.</p>}
+      {!running && total > 0 && !failed && <p>{`${done} of ${total} clips are in place.`}</p>}
+      {running ? (
+        <Button icon="close" onClick={stop}>
+          Stop
+        </Button>
+      ) : (
+        <Button icon="share" onClick={() => start(files)}>
+          Save the files
+        </Button>
+      )}
+    </section>
+  )
+}
 
 function tapeDates(t: Tape) {
   const { date_from, date_to } = t.info
@@ -58,6 +89,7 @@ export function Tapes() {
           </div>
         </section>
       ))}
+      <FilesInFolders />
     </div>
   )
 }

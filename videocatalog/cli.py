@@ -290,7 +290,7 @@ def cmd_serve(args):
     from .server import Config, run_server
 
     data_dir = args.data_dir or args.output_dir
-    for path in (args.output_dir, data_dir, args.tapes_dir):
+    for path in (args.output_dir, data_dir, args.tapes_dir, args.folders_dir):
         if path and not path.is_dir():
             print(f"Error: Directory not found: {path}", file=sys.stderr)
             sys.exit(1)
@@ -298,6 +298,7 @@ def cmd_serve(args):
         output_dir=args.output_dir.resolve(),
         data_dir=data_dir.resolve(),
         tapes_dir=args.tapes_dir.resolve() if args.tapes_dir else None,
+        folders_dir=args.folders_dir.resolve() if args.folders_dir else None,
     )
     proxy = LoginProxy(*args.login_proxy) if args.login_proxy else None
     run_server(config, host=args.host, port=args.port, proxy=proxy)
@@ -622,6 +623,9 @@ def main():
     )
     p_serve.add_argument(
         "--tapes-dir", type=Path, help="Directory with one MP4 per tape, for seamless playback"
+    )
+    p_serve.add_argument(
+        "--folders-dir", type=Path, help="Where the app may save every clip as a file in folders"
     )
     p_serve.add_argument(
         "--login-proxy",

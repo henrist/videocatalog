@@ -81,8 +81,8 @@ open http://localhost:8000
 - `--output-dir` - Clips and thumbnails, only read (default: output)
 - `--data-dir` - Edits and derived data, one directory per tape (default: the output directory). To use another one, first copy every JSON file there from the output directory, or tapes are missing or show up without their cuts and edits
 - `--tapes-dir` - One MP4 per tape. Needed to watch uncut tapes, play joined clips and export events
+- `--folders-dir` - Where the app may save every clip that is not hidden as a file, like `1993/1993-06-18 Birthday/tape_00h01m10.00s-00h02m05.00s.mp4`. Start it at the bottom of the Tapes page. Do it again after changing names, dates or cuts: files are moved to their new folder, only new clips are made, and those no longer needed end up in `Not in use`. Nothing is deleted. Not available with `docker-serve.sh`
 - `--host` / `--port` - Server bind options (default: 127.0.0.1:8000)
-
 - `--login-proxy IP HOSTNAME PASSWORD_FILE` - Also let in a proxy that handles login
 
 There is no login. To reach the app from elsewhere, put a proxy with a login in front, such as [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), and name it with `--login-proxy`. The server then listens on all addresses but answers only this machine and that proxy, which must send the password in the file with Basic auth.
