@@ -18,7 +18,7 @@ def clip_name(tape: str, start: float, end: float) -> str:
     return f"{tape}_{_stamp(start)}-{_stamp(end)}.mp4"
 
 
-def _has_sound(video: Path) -> bool:
+def has_sound(video: Path) -> bool:
     cmd = ["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index"]
     found = subprocess.run([*cmd, "-of", "csv", str(video)], capture_output=True, check=True)
     return bool(found.stdout.strip())
@@ -40,7 +40,7 @@ def make_clip(video: Path, tape_dir: Path, parts: list[tuple[float, float]]) -> 
         for start, end in parts:
             cmd += ["-ss", str(start), "-t", str(end - start), "-i", str(video)]
         if len(parts) > 1:
-            sound = _has_sound(video)
+            sound = has_sound(video)
             streams = "".join(
                 f"[{i}:v:0]" + (f"[{i}:a:0]" if sound else "") for i in range(len(parts))
             )

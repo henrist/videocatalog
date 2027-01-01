@@ -106,7 +106,9 @@ They end up in `clips/` in the data directory of the tape. No file is changed or
 - `--data-dir` - Where to write transcripts (default: the output directory)
 - `--force` - Redo tapes that have a transcript
 
-Speech is Norwegian: it uses [Nordlyd](https://huggingface.co/NbAiLab/nordlyd-asr-qwen1.7b-dec26preview) from the National Library of Norway (a preview release, 4 GB download). A GPU or an Apple Silicon Mac is recommended.
+It also finds when each word is said, so you can click a word and jump there. Transcripts from before that get the times added.
+
+Speech is Norwegian: it uses [Nordlyd](https://huggingface.co/NbAiLab/nordlyd-asr-qwen1.7b-dec26preview) from the National Library of Norway (a preview release, 7 GB download). A GPU or an Apple Silicon Mac is recommended.
 
 **`look [TAPES...]`** - Make what the pictures show searchable, in any language
 - `--output-dir`, `--data-dir`, `--force` - as for `transcribe`

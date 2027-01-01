@@ -834,6 +834,7 @@ textarea::placeholder {
   inset: 0;
   z-index: 10;
   background: #000;
+  container: player / inline-size;
 }
 .player > video {
   position: relative;
@@ -1037,6 +1038,83 @@ textarea::placeholder {
 .player:not(.idle) .captions {
   bottom: 260px;
 }
+.player.beside {
+  right: clamp(320px, 32vw, 480px);
+}
+.transcript {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 10;
+  width: clamp(320px, 32vw, 480px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--line);
+}
+.transcript header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: max(12px, env(safe-area-inset-top)) 16px 12px 24px;
+}
+.transcript header + div {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px 40vh;
+  font-size: 17px;
+}
+.transcript header + div > div {
+  content-visibility: auto;
+  contain-intrinsic-height: auto 32px;
+}
+.transcript time {
+  display: block;
+  padding-top: 20px;
+  color: var(--soft);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.transcript p {
+  padding-block: 3px;
+  color: var(--soft);
+}
+.transcript p.now {
+  color: var(--ink);
+}
+.transcript .unsure {
+  font-style: italic;
+  opacity: 0.7;
+}
+.transcript span {
+  cursor: pointer;
+  border-radius: 4px;
+}
+.transcript span:hover {
+  color: var(--ink);
+  background: var(--line);
+}
+.transcript span.now {
+  color: var(--red);
+}
+@media (max-width: 899px) and (orientation: portrait) {
+  .player.beside {
+    inset: 0 0 52dvh;
+  }
+  .beside :is(.queue, .strip-wrap) {
+    display: none;
+  }
+  .transcript {
+    inset: auto 0 0;
+    width: auto;
+    height: 52dvh;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .transcript header {
+    padding-block: 6px;
+  }
+}
 .help {
   position: absolute;
   right: var(--gutter);
@@ -1061,7 +1139,7 @@ textarea::placeholder {
   margin: 0;
   color: var(--soft);
 }
-@media (max-width: 799px) {
+@container player (max-width: 799px) {
   .tools {
     flex-wrap: wrap;
     justify-content: space-between;
@@ -1072,7 +1150,7 @@ textarea::placeholder {
     height: 0;
   }
   .tools > button:not(.round) {
-    flex: 1;
+    flex: 1 0 24px;
     padding: 4px 0;
     min-width: 0;
     font-size: 0;

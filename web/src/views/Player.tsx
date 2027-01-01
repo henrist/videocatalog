@@ -24,12 +24,9 @@ import { Frames } from "../ui"
 import { markSeen } from "../watched"
 import { caption } from "./Home"
 import { TapeStrip } from "./TapeStrip"
+import { type Line, Transcript } from "./Transcript"
 
-interface Line {
-  start: number
-  end: number
-  text: string
-}
+const READING = "reading"
 
 /** Clip files are small and start at once. The whole tape covers what has no file of its own. */
 function source(clip: Clip) {
@@ -79,11 +76,11 @@ export function Player({
   const [, swapped] = useState(0)
   const [ready, setReady] = useState(false)
   const video = { current: videos.current[front.current] ?? null }
-  const root = useRef<HTMLDivElement>(null)
   const [time, setTime] = useState(0)
   const [isPaused, setPaused] = useState(false)
   const [idle, setIdle] = useState(false)
   const [captions, setCaptions] = useState(true)
+  const [reading, setReading] = useState(localStorage.getItem(READING) === "yes")
   const [help, setHelp] = useState(false)
 
   const queued = playing.clips[playing.index] as Clip
@@ -99,7 +96,9 @@ export function Player({
   const next = playing.clips[playing.index + 1]
   const who = useWho(clip)
   const lines = useTranscript(clip.tape)
-  const line = captions ? lines.find((l) => l.start <= time && time < l.end + 0.4) : undefined
+  const textBeside = reading && lines.length > 0
+  const line =
+    captions && !textBeside ? lines.find((l) => l.start <= time && time < l.end + 0.4) : undefined
 
   const seek = (t: number) => {
     const el = videos.current[front.current]
@@ -155,6 +154,26 @@ export function Player({
     return () => cancelAnimationFrame(frame)
   }, [clip, until, media?.src, next, playing.index])
 
+  useEffect(() => () => void (document.fullscreenElement && document.exitFullscreen()), [])
+
+  /** Go to any place on the tape, also outside what is playing. */
+  const jump = (c: Clip, at: number) => {
+    const index = playing.clips.findIndex((p) => p.key === c.key)
+    setWhole(index)
+    if (index >= 0) goTo(index, at)
+    else playFrom(own, c.index, tapeTitle(clip.tape), at)
+  }
+  const jumpToWord = (word: number) => {
+    const there = own.find((c) => word < c.end)
+    const at = Math.max(there?.start ?? 0, word - 0.15)
+    if (there?.key === clip.key) seek(at)
+    else if (there) jump(there, at)
+    video.current?.play()
+  }
+  const read = (on: boolean) => {
+    localStorage.setItem(READING, on ? "yes" : "no")
+    setReading(on)
+  }
   const toggle = () => {
     const el = video.current
     if (el) el.paused ? el.play() : el.pause()
@@ -178,7 +197,9 @@ export function Player({
   }
   const split = () => time > clip.start + 0.3 && time < clip.end - 0.3 && splitAt(clip.tape, time)
   const fullscreen = () =>
-    document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen?.()
+    document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen?.()
 
   const keys: Record<string, () => void> = {
     " ": toggle,
@@ -195,6 +216,7 @@ export function Player({
     d: send,
     r: alike,
     c: () => setCaptions(!captions),
+    w: () => read(!reading),
     m: () => {
       if (video.current) video.current.muted = !video.current.muted
     },
@@ -262,10 +284,9 @@ export function Player({
     </button>
   )
 
-  return (
+  const player = (
     <div
-      ref={root}
-      className={`player${idle && ready && !isPaused ? " idle" : ""}`}
+      className={`player${idle && ready && !isPaused ? " idle" : ""}${textBeside ? " beside" : ""}`}
       role="dialog"
       aria-label="Player"
     >
@@ -376,7 +397,9 @@ export function Player({
           {tool("alike", "More like this", "r", alike)}
           {tool("share", "Send", "d", send)}
           {clip.tape.transcript &&
-            tool("words", "Captions", "c", () => setCaptions(!captions), captions)}
+            !textBeside &&
+            tool("captions", "Captions", "c", () => setCaptions(!captions), captions)}
+          {lines.length > 0 && tool("words", "Text", "w", () => read(!reading), textBeside)}
           {tool("full", "Full screen", "f", fullscreen)}
         </div>
         <input
@@ -407,16 +430,7 @@ export function Player({
             </button>
           ))}
         </div>
-        <TapeStrip
-          tape={clip.tape}
-          clips={own}
-          time={time}
-          onSeek={(c, at) => {
-            const index = playing.clips.findIndex((p) => p.key === c.key)
-            if (index >= 0) goTo(index, at)
-            else playFrom(own, c.index, tapeTitle(clip.tape), at)
-          }}
-        />
+        <TapeStrip tape={clip.tape} clips={own} time={time} onSeek={jump} />
       </div>
 
       {help && (
@@ -434,6 +448,7 @@ export function Player({
               ["X", "Cut here"],
               ["D", "Send or download"],
               ["R", "More like this"],
+              ["W", "All that is said, as text"],
               ["C / M / F", "Captions / mute / full screen"],
               ["Esc", "Close"],
             ].map(([k, v]) => (
@@ -446,5 +461,13 @@ export function Player({
         </div>
       )}
     </div>
+  )
+  return (
+    <>
+      {player}
+      {textBeside && (
+        <Transcript lines={lines} time={time} onSeek={jumpToWord} onClose={() => read(false)} />
+      )}
+    </>
   )
 }

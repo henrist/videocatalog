@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import json
 import os
 import shutil
 import sys
@@ -364,8 +365,8 @@ def cmd_preprocess(args):
     print("Done!")
 
 
-def find_tapes(args, result: str) -> dict[str, Path]:
-    """The chosen tapes that do not have `result` yet."""
+def find_tapes(args, result: str | None = None) -> dict[str, Path]:
+    """The chosen tapes, or only those that do not have `result` yet."""
     videos = {p.stem: p for p in sorted(args.tapes_dir.rglob("*.mp4"))}
     if unknown := set(args.tapes) - set(videos):
         print(f"Error: No such tapes: {', '.join(sorted(unknown))}", file=sys.stderr)
@@ -374,7 +375,7 @@ def find_tapes(args, result: str) -> dict[str, Path]:
     return {
         name: videos[name]
         for name in args.tapes or videos
-        if args.force or not (data_dir / name / result).exists()
+        if args.force or not result or not (data_dir / name / result).exists()
     }
 
 
@@ -466,20 +467,34 @@ def cmd_clips(args):
 
 
 def cmd_transcribe(args):
-    """Write down what is said on whole tapes."""
+    """Write down what is said on whole tapes, and when each word is said."""
+    from .clipfiles import has_sound
+    from .transcription import Transcriber, read_audio, write_transcript
+    from .wordtimes import WordTimer, has_times
+
     data_dir = args.data_dir or args.output_dir
-    todo = find_tapes(args, "transcript.json")
+    new = find_tapes(args, "transcript.json")
+    todo = {
+        name: path
+        for name, path in find_tapes(args).items()
+        if (name in new or not has_times(data_dir / name / "transcript.json")) and has_sound(path)
+    }
     if not todo:
         print("All tapes already transcribed")
         return
 
-    from .transcription import Transcriber, read_audio, write_transcript
-
-    transcriber = Transcriber()
+    transcriber = Transcriber() if new.keys() & todo.keys() else None
+    timer = WordTimer()
     for i, (name, path) in enumerate(todo.items(), 1):
-        lines = transcriber.transcribe(read_audio(path))
-        (data_dir / name).mkdir(exist_ok=True)
-        write_transcript(data_dir / name / "transcript.json", lines)
+        target = data_dir / name / "transcript.json"
+        audio = read_audio(path)
+        if transcriber and name in new:
+            lines = transcriber.transcribe(audio)
+        else:
+            lines = json.loads(target.read_text())["segments"]
+        timer.add_times(audio, lines)
+        target.parent.mkdir(exist_ok=True)
+        write_transcript(target, lines)
         print(f"[{i}/{len(todo)}] {name}: {len(lines)} lines", flush=True)
 
 

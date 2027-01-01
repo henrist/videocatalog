@@ -22,6 +22,7 @@ const paths = {
   edit: "M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z",
   full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   words: "M4 6h16M4 11h16M4 16h9",
+  captions: "M3 5h18v14H3zM7 15h6M16 15h1",
   star: "M12 3.5l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.8l6-.7z",
   alike: "M4 4h9v9H4zM16.5 11H20v9h-9v-3.5",
   check: "M5 12.5l4.5 4.5L19 7",
