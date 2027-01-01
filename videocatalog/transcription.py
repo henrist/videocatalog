@@ -10,6 +10,15 @@ from collections.abc import Iterator
 from pathlib import Path
 
 MODEL = "NbAiLab/nordlyd-asr-qwen1.7b-dec26preview"
+# Trained from this model, which has the files that transformers needs to run it.
+BASE = "Qwen/Qwen3-ASR-1.7B-hf"
+NEW_NAMES = {
+    r"^thinker\.model\.": "model.language_model.",
+    r"^thinker\.lm_head\.": "lm_head.",
+    r"^thinker\.audio_tower\.proj1\.": "model.multi_modal_projector.linear_1.",
+    r"^thinker\.audio_tower\.proj2\.": "model.multi_modal_projector.linear_2.",
+    r"^thinker\.": "model.",
+}
 RATE = 16000
 MAX_SECS = 15.0  # longer pieces make the model skip speech
 JOIN_GAP = 1.2
@@ -93,14 +102,19 @@ def split_lines(text: str, start: float, end: float) -> list[dict]:
 class Transcriber:
     def __init__(self) -> None:
         import torch
-        from qwen_asr import Qwen3ASRModel
+        from transformers import AutoConfig, AutoModelForMultimodalLM, AutoProcessor
 
         device = "cuda:0" if torch.cuda.is_available() else "cpu"
         if torch.backends.mps.is_available():
             device = "mps"
-        wrapper = Qwen3ASRModel.from_pretrained(MODEL, dtype=torch.bfloat16, device_map=device)
-        self.model = wrapper.model.eval()
-        self.processor = wrapper.processor
+        self.model = AutoModelForMultimodalLM.from_pretrained(
+            MODEL,
+            config=AutoConfig.from_pretrained(BASE),
+            key_mapping=NEW_NAMES,
+            dtype=torch.bfloat16,
+            device_map=device,
+        ).eval()
+        self.processor = AutoProcessor.from_pretrained(BASE)
         self.processor.tokenizer.padding_side = "left"
 
     def _recognize(self, pieces: list) -> Iterator[tuple[str, float]]:
@@ -133,6 +147,7 @@ class Transcriber:
                 eos_token_id=tokenizer.eos_token_id,
                 pad_token_id=tokenizer.pad_token_id,
                 output_scores=True,
+                return_dict_in_generate=True,
             )
         tokens = out.sequences[:, batch["input_ids"].shape[1] :]
         chances = torch.stack(

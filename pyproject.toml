@@ -16,10 +16,11 @@ dependencies = [
 
 [project.optional-dependencies]
 ai = [
+    "accelerate>=1.16",
     "pyobjc-framework-vision>=11 ; sys_platform == 'darwin'",
-    "qwen-asr>=0.0.6",
     "silero-vad>=6.0",
     "torchvision>=0.20",
+    "transformers>=5.25",
 ]
 dev = [
     "httpx>=0.28.1",
@@ -40,8 +41,6 @@ environments = [
     "sys_platform == 'darwin'",
     "sys_platform == 'linux'",
 ]
-# qwen-asr only needs these for its demo page.
-override-dependencies = ["gradio ; sys_platform == 'never'", "flask ; sys_platform == 'never'"]
 
 [tool.ruff]
 target-version = "py312"

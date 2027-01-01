@@ -60,7 +60,7 @@ class PictureReader:
         self.dtype = torch.float32 if self.device == "cpu" else torch.float16
         model = AutoModel.from_pretrained(PICTURE_MODEL, dtype=self.dtype)
         self.model = model.to(self.device).eval()
-        self.processor = AutoProcessor.from_pretrained(PICTURE_MODEL, use_fast=True)
+        self.processor = AutoProcessor.from_pretrained(PICTURE_MODEL, backend="torchvision")
 
     def read(self, pictures: list[bytes]) -> np.ndarray:
         import torch
