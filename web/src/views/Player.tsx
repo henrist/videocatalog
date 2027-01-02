@@ -109,6 +109,7 @@ export function Player({
     cue(el, clip, target)
     setReady(el.readyState >= 2)
     setTime(target)
+    playhead.time = target
     // After a cut or join the list changes, but a paused player stays paused.
     if (!isPaused || playing.at === undefined) el.play().catch(() => setPaused(true))
   }, [media?.src, target, playing.index, playing.at])
@@ -169,10 +170,7 @@ export function Player({
     editRange(clipRange(clip), () => ({ hidden }), "Hidden")
     if (next) goTo(playing.index + 1)
   }
-  const alike = () => {
-    stop()
-    navigate(`/similar/${clip.tape.id}/${time.toFixed(1)}`)
-  }
+  const alike = () => navigate(`/similar/${clip.tape.id}/${time.toFixed(1)}`)
   const send = () => share([clip], caption(clip))
   const join = () => {
     const previous = own[clip.index - 1]
@@ -262,6 +260,9 @@ export function Player({
   }, [clip, next, playing.index])
 
   const touch = useRef<{ x: number; y: number } | null>(null)
+  const faded = idle && ready && !isPaused
+  // The first tap on a phone only brings back the controls.
+  const waking = useRef(false)
   const upcoming = playing.clips.slice(Math.max(0, playing.index - 1), playing.index + 14)
   const base = Math.max(0, playing.index - 1)
   const tool = (icon: IconName, label: string, key: string, action: () => void, filled = false) => (
@@ -273,7 +274,7 @@ export function Player({
 
   const player = (
     <div
-      className={`player${idle && ready && !isPaused ? " idle" : ""}${textBeside ? " beside" : ""}`}
+      className={`player${faded ? " idle" : ""}${textBeside ? " beside" : ""}`}
       role="dialog"
       aria-label="Player"
     >
@@ -292,7 +293,10 @@ export function Player({
           className={slot === front.current ? (ready ? "" : "loading") : "behind"}
           playsInline
           preload="auto"
-          onClick={toggle}
+          onPointerDown={(e) => {
+            waking.current = faded && e.pointerType === "touch"
+          }}
+          onClick={() => waking.current || toggle()}
           onCanPlay={() => slot === front.current && setReady(true)}
           onPlay={() => slot === front.current && setPaused(false)}
           onPause={() => slot === front.current && setPaused(true)}
@@ -333,23 +337,16 @@ export function Player({
             key={name}
             type="button"
             className="ontape"
-            onClick={() => {
-              stop()
-              navigate(`/person/${encodeURIComponent(name)}`)
-            }}
+            onClick={() => navigate(`/person/${encodeURIComponent(name)}`)}
           >
-            <Icon name="people" /> {name}
+            <Icon name="people" /> <span>{name}</span>
           </button>
         ))}
-        <button
-          type="button"
-          className="ontape"
-          onClick={() => {
-            stop()
-            navigate(`/tape/${clip.tape.id}`)
-          }}
-        >
-          <Icon name="tapes" /> {tapeTitle(clip.tape)}
+        <button type="button" className="ontape" onClick={() => navigate(`/tape/${clip.tape.id}`)}>
+          <Icon name="tapes" />
+          <span>
+            {caption(clip) === tapeTitle(clip.tape) ? "The whole tape" : tapeTitle(clip.tape)}
+          </span>
         </button>
       </div>
 

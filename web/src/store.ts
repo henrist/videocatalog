@@ -190,18 +190,24 @@ export interface Playing {
   /** Show only the best seconds of each clip. */
   short?: boolean
 }
-const playing = createStore<Playing | null>(null)
+export const playing = createStore<Playing | null>(null)
 /** Where the player is on the tape right now. */
 export const playhead = { time: 0 }
 export const usePlaying = () => useStore(playing)
-export function play(clips: Clip[], index = 0, name = "", at?: number) {
-  if (clips.length) playing.set({ clips, index, name, at })
+/** The player gets its own place in the history, so that going back closes it. */
+export function open(next: Playing) {
+  if (!next.clips.length) return
+  if (!history.state?.player) history.pushState({ player: true }, "")
+  playing.set(next)
 }
-export function playHighlights(clips: Clip[], name: string) {
-  const chosen = highlights(clips)
-  if (chosen.length) playing.set({ clips: chosen, index: 0, name, short: true })
+export const play = (clips: Clip[], index = 0, name = "", at?: number) =>
+  open({ clips, index, name, at })
+export const playHighlights = (clips: Clip[], name: string) =>
+  open({ clips: highlights(clips), index: 0, name, short: true })
+export function stop() {
+  playing.set(null)
+  if (history.state?.player) history.back()
 }
-export const stop = () => playing.set(null)
 export const goTo = (index: number, at?: number) => {
   const p = playing.get()
   if (p?.clips[index]) playing.set({ ...p, index, at })
@@ -209,10 +215,22 @@ export const goTo = (index: number, at?: number) => {
 
 // Paths
 const path = createStore(location.pathname + location.search)
-addEventListener("popstate", () => path.set(location.pathname + location.search))
+/** Nothing plays after going forward or a reload, so leave the place of the player. */
+function syncPlayer() {
+  if (!history.state?.player) playing.set(null)
+  else if (!playing.get()) history.back()
+}
+addEventListener("popstate", () => {
+  syncPlayer()
+  path.set(location.pathname + location.search)
+})
+syncPlayer()
 export const usePath = () => useStore(path)
 export function navigate(to: string, replace = false) {
-  history[replace ? "replaceState" : "pushState"](null, "", to)
+  // The new page takes the place of the player, so going back from it does not open an empty one.
+  const leaving = !replace && history.state?.player
+  history[replace || leaving ? "replaceState" : "pushState"](replace ? history.state : null, "", to)
+  if (leaving) playing.set(null)
   path.set(to)
   if (!replace) scrollTo(0, 0)
 }

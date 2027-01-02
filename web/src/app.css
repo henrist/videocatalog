@@ -1024,6 +1024,15 @@ textarea::placeholder {
   max-width: 40%;
   font-size: 14px;
 }
+.ontape svg {
+  flex: none;
+}
+.p-top .ontape span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
 .ontape:hover {
   text-decoration: underline;
 }
@@ -1288,6 +1297,17 @@ textarea::placeholder {
   margin: 0;
   color: var(--soft);
 }
+@container player (max-width: 1049px) {
+  .tools > button:not(.round) {
+    min-width: 44px;
+    font-size: 0;
+  }
+}
+@media (max-height: 480px) {
+  .queue {
+    display: none;
+  }
+}
 @container player (max-width: 799px) {
   .tools {
     flex-wrap: wrap;
@@ -1302,10 +1322,17 @@ textarea::placeholder {
     flex: 1 0 24px;
     padding: 4px 0;
     min-width: 0;
-    font-size: 0;
+  }
+  .p-top {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .p-top > div {
+    flex-basis: calc(100% - 60px);
   }
   .ontape {
-    display: none;
+    max-width: 100%;
+    margin-left: 12px;
   }
 }
 
