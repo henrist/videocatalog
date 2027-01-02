@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { formatHours, yearOf } from "../dates"
 import { Icon } from "../icons"
 import { toScenes, useList } from "../looks"
@@ -15,6 +15,27 @@ import type { Theme } from "./Search"
 import { YearBars } from "./Years"
 
 export const caption = (c: Clip) => c.title ?? (c.tags.join(", ") || tapeTitle(c.tape))
+
+/** Clips that open with someone who is seen often, or null while that is being looked up. */
+function useFriendly(clips: Clip[]): Clip[] | null {
+  const people = usePeople()
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), 1500)
+    return () => clearTimeout(timer)
+  }, [])
+  return useMemo(() => {
+    if (!people) return late ? clips : null
+    const faces = Map.groupBy(
+      people.flatMap((g) => g.faces),
+      (f) => f.tape,
+    )
+    const friendly = clips.filter(({ tape, poster }) =>
+      faces.get(tape.id)?.some((f) => poster !== null && Math.abs(f.time - poster) < 3),
+    )
+    return friendly.length > 20 ? friendly : clips
+  }, [people, late, clips])
+}
 
 function Hero({ pool }: { pool: Clip[] }) {
   const [picks] = useState(() => shuffled(best(pool, 400)))
@@ -117,6 +138,7 @@ function HelpOut() {
 export function Home() {
   const lib = useLibrary()
   const good = useMemo(() => watchable(lib.visible), [lib.visible])
+  const friendly = useFriendly(good)
   const [seen] = useState(loadSeen)
   const [picks] = useState(() => shuffled(good))
   const favorites = lib.visible.filter((c) => c.favorite)
@@ -132,7 +154,7 @@ export function Home() {
 
   return (
     <div className="page home">
-      <Hero pool={good} />
+      {friendly ? <Hero pool={friendly} /> : <section className="hero" />}
       {resumable.length > 0 && (
         <Row title="Carry on watching">
           {resumable.map(({ key, name, clip, time, resume }) => (
