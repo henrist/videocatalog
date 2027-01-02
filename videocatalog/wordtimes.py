@@ -12,6 +12,7 @@ MODEL = "NbAiLab/nordlyd-forcedaligner-qwen0.6B-dec26preview"
 # Trained from this model, which has the files that transformers needs to run it.
 BASE = "Qwen/Qwen3-ForcedAligner-0.6B-hf"
 SAME_PIECE = 0.02
+SHORTEST = 0.3  # the model may end a short word when it starts
 
 
 def join_lines(lines: list[dict]) -> list[list[dict]]:
@@ -91,4 +92,4 @@ class WordTimer:
                     own = [next(left) for _ in line["text"].split()]
                     line["words"] = [round(start + a, 2) for a, _ in own]
                     line["start"] = line["words"][0]
-                    line["end"] = round(start + own[-1][1], 2)
+                    line["end"] = round(max(start + own[-1][1], line["words"][-1] + SHORTEST), 2)
