@@ -70,7 +70,11 @@ def halves(audio, piece: Piece) -> list[Piece]:
 
 def find_speech(audio) -> list[Piece]:
     import torch
+
+    threads = torch.get_num_threads()
     from silero_vad import get_speech_timestamps, load_silero_vad
+
+    torch.set_num_threads(threads)  # importing silero_vad sets it to 1
 
     found = get_speech_timestamps(
         torch.from_numpy(audio),
