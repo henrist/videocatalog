@@ -157,8 +157,8 @@ export function Home() {
       {friendly ? <Hero pool={friendly} /> : <section className="hero" />}
       {resumable.length > 0 && (
         <Row title="Carry on watching">
-          {resumable.map(({ key, name, clip, time, resume }) => (
-            <ClipCard key={key} clip={clip} at={time} caption={name} onOpen={resume} />
+          {resumable.map(({ name, clip, time, resume }) => (
+            <ClipCard key={name} clip={clip} at={time} caption={name} onOpen={resume} />
           ))}
         </Row>
       )}
