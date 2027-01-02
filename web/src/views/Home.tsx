@@ -4,6 +4,7 @@ import { Icon } from "../icons"
 import { toScenes, useList } from "../looks"
 import { best, shuffled, tapeTitle, totalLength, watchable } from "../model"
 import { useNamed, usePeople } from "../people"
+import { useResumable } from "../resume"
 import { useQuestions } from "../said"
 import { navigate, play, useLibrary } from "../store"
 import type { Clip } from "../types"
@@ -32,8 +33,8 @@ function Hero({ pool }: { pool: Clip[] }) {
       <Frames clip={clip} scrub={false} />
       <video key={clip.key} src={src} autoPlay muted loop playsInline />
       <div className="hero-text">
-        <h1>{clip.when ? clip.when.text : tapeTitle(clip.tape)}</h1>
-        <p>{caption(clip)}</p>
+        <h1>{clip.when?.text ?? caption(clip)}</h1>
+        {clip.when && <p>{caption(clip)}</p>}
         <div className="actions">
           <Button primary icon="play" onClick={() => play(picks, n % picks.length, "Surprise me")}>
             Watch from here
@@ -60,7 +61,7 @@ function seasonal(clips: Clip[]) {
     .map((x) => x.c)
 }
 
-function Themes() {
+export function Themes() {
   const lib = useLibrary()
   const { list } = useList<Theme>("/api/themes")
   const themes = useMemo(() => {
@@ -122,6 +123,7 @@ export function Home() {
   const unseen = useMemo(() => picks.filter((c) => !seen.has(c.key)).slice(0, 24), [picks, seen])
   const season = useMemo(() => shuffled(seasonal(good)).slice(0, 24), [good])
   const events = lib.events.filter((e) => e.moment.title)
+  const resumable = useResumable(lib)
   const named = useNamed()
   const row = (clips: Clip[], name: string) =>
     clips.map((c, i) => (
@@ -131,6 +133,13 @@ export function Home() {
   return (
     <div className="page home">
       <Hero pool={good} />
+      {resumable.length > 0 && (
+        <Row title="Carry on watching">
+          {resumable.map(({ key, name, clip, time, resume }) => (
+            <ClipCard key={key} clip={clip} at={time} caption={name} onOpen={resume} />
+          ))}
+        </Row>
+      )}
       <section className="row">
         <header>
           <h2>

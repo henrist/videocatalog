@@ -8,6 +8,7 @@ import { share } from "../share"
 import { navigate, play, type Range, useLibrary } from "../store"
 import type { Clip } from "../types"
 import { Button, ClipCard, ClipGrid, EventCard, Frames, PlayButtons, Scenes, TagLink } from "../ui"
+import { Themes } from "./Home"
 import { Persons } from "./People"
 
 interface Hit {
@@ -127,6 +128,7 @@ export function Search({ params }: { params: URLSearchParams }) {
           aria-label="Search"
         />
       </label>
+      {!q && !tags.length && <Themes />}
       {(tags.length > 0 || !q) && related.length > 0 && (
         <div className="tags">
           {related.map(([t, n]) => (
